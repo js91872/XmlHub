@@ -1,6 +1,7 @@
 pub mod db;
 pub mod security;
 pub mod xml_engine;
+pub mod xsd_validator;
 
 use std::sync::Mutex;
 use tauri::State;
@@ -55,6 +56,14 @@ fn validate_xml_secure(xml: String) -> Result<xml_engine::ValidationSummary, Str
 }
 
 #[tauri::command]
+fn validate_xml_native_cmd(
+    xml: String,
+    xsd_content: Option<String>,
+) -> Result<xsd_validator::NativeValidationReport, String> {
+    Ok(xsd_validator::validate_xml_native(&xml, xsd_content.as_deref()))
+}
+
+#[tauri::command]
 fn check_safe_path(path: String) -> Result<bool, String> {
     security::validate_relative_path(&path)
         .map(|_| true)
@@ -76,6 +85,7 @@ pub fn run() {
             db_integrity_check,
             db_get_info,
             validate_xml_secure,
+            validate_xml_native_cmd,
             check_safe_path
         ])
         .run(tauri::generate_context!())

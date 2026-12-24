@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0-rc.1 — 2026-12-24 (Phase 5 Enterprise Hardening)
+
+- Fixed `/favicon.ico` 404 log with an inline neutral SVG monogram favicon (`index.html`).
+- Added pure-Rust native offline XML/XSD validator (`src-tauri/src/xsd_validator.rs`) powered by `quick-xml` with byte-to-`(line, col)` diagnostics, XXE/entity-bomb protection, external URI blocking, local catalog path validation, required attributes, UUID/human-code format checks, safety enum checks, and Rust unit tests (`validate_xml_native_cmd` IPC command in `lib.rs`).
+- Bumped version consistently to `0.5.0` / `v0.5.0-rc.1` across `package.json`, `Cargo.toml`, `tauri.conf.json`, `branding.ts`, and version consistency test.
+- Added expanded automated test suite (`src/tests/phase5.test.ts`): lossless XML round-trip fidelity (`ext:oem`, comments, PIs, `colspan`), multilingual Unicode (`de`/`fr`/`hi`/`pa`/`ar` RTL) & engineering symbols through ProseMirror, malformed/invalid XML rejection, and configurable branding guard.
+- Added `docs/WINDOWS_PILOT_ACCEPTANCE_CHECKLIST.md`, `docs/RELEASE_QUALIFICATION_REPORT.md`, and `docs/SBOM.md`.
+
 ## 0.4.0-rc.1 — 2026-12-24 (Phase 4 Pilot Release Candidate)
 
 - Verified GitHub Actions Windows build `51622263589` (`b516610`) passed in `5m27s` (`itl-xml-studio-windows-installers`, 9.58 MB).
