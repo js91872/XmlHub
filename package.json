@@ -1,7 +1,7 @@
 {
   "name": "itl-xml-studio",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "ITL XML Studio — Structured Technical Authoring, CCMS & Multi-Format Publishing System",
   "license": "UNLICENSED",
   "type": "module",

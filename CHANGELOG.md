@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-beta.2 — 2026-12-24 (Phase 3)
+
+- Verified real Windows x64 Tauri 2 build (GitHub Actions run `51618468807`): `ITL XML Studio_0.1.0_x64_en-US.msi` (5.2 MB) and `ITL XML Studio_0.1.0_x64-setup.exe` (4.2 MB).
+- Bumped Tauri/app version to `0.3.0` (`v0.3.0-beta.2`).
+- Removed silent `localStorage` fallback from `TauriSqliteRepositoryAdapter`; added `db_get_info` IPC command and SQLite UNIQUE constraint Rust test.
+- Added **Exact PDF Preview** rendering real generated PDF blobs with caching, cancel, progress, and chapter/book scope toggle (`BookPagePreview.tsx`).
+- Added inline engineering symbols bar, table `− Row`, `Merge` (`colspan`), and CSV file import (`VisualBlockEditor.tsx`).
+- Added genuine `lxml`/`libxml2` XSD 1.0 validation script (`scripts/validate-xsd.py`); aligned `ChapterType` and consolidated `<meta>` placement so exported consolidated XML passes strict XSD 1.0 validation with 0 errors.
+- Added 12-step interactive Guided Tutorial (`OnboardingModal.tsx`) launched from Help & About.
+- Extended benchmarks to measure **actual PDF (103–1,003 pages) & DOCX rendering** (`docs/BENCHMARK_REPORT.md`).
+
 ## 0.2.0-beta.1 — 2026-12-24 (Phase 2)
 
 - Upgraded `jspdf` to `4.2.1` and `jspdf-autotable` to `5.0.9` (`npm audit --omit=dev`: 0 vulnerabilities).

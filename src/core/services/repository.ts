@@ -85,50 +85,58 @@ export class LocalBrowserRepositoryAdapter implements IRepositoryAdapter {
 
 /**
  * Tauri 2 native SQLite adapter.
- * Automatically activated when running inside the Tauri desktop shell (`__TAURI_INTERNALS__`).
+ * Activated when running inside the Tauri desktop shell (`__TAURI_INTERNALS__`).
+ * IMPORTANT: Never silently falls back to browser localStorage in native desktop mode —
+ * database failures surface loudly so authors cannot unknowingly lose work.
  */
 export class TauriSqliteRepositoryAdapter implements IRepositoryAdapter {
   readonly mode = 'tauri-sqlite' as const;
-  private fallback = new LocalBrowserRepositoryAdapter();
+  private recoveryFallback = new LocalBrowserRepositoryAdapter();
 
   private async invokeTauri<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
     const internals = (globalThis as unknown as {
       __TAURI_INTERNALS__?: { invoke: (c: string, a?: Record<string, unknown>) => Promise<T> };
     }).__TAURI_INTERNALS__;
-    if (!internals) throw new Error('Tauri runtime not detected.');
+    if (!internals) throw new Error('Tauri native runtime not detected.');
     return internals.invoke(cmd, args);
   }
 
   async loadWorkspace(): Promise<WorkspaceSnapshot> {
-    try {
-      const raw = await this.invokeTauri<string | null>('db_load_snapshot');
-      if (raw) return JSON.parse(raw) as WorkspaceSnapshot;
-      const demo = createDemoWorkspace();
-      await this.saveWorkspace(demo);
-      return demo;
-    } catch {
-      return this.fallback.loadWorkspace();
+    const raw = await this.invokeTauri<string | null>('db_load_snapshot');
+    if (raw) {
+      const parsed = JSON.parse(raw) as WorkspaceSnapshot;
+      if (!Array.isArray(parsed.books) || !Array.isArray(parsed.contentObjects)) {
+        throw new Error('Native SQLite snapshot is corrupted or missing required collections.');
+      }
+      return parsed;
     }
+    const demo = createDemoWorkspace();
+    await this.saveWorkspace(demo);
+    return demo;
   }
 
   async saveWorkspace(snapshot: WorkspaceSnapshot): Promise<void> {
-    try {
-      await this.invokeTauri('db_save_snapshot', { snapshotJson: JSON.stringify(snapshot) });
-    } catch {
-      await this.fallback.saveWorkspace(snapshot);
-    }
+    await this.invokeTauri('db_save_snapshot', { snapshotJson: JSON.stringify(snapshot) });
+  }
+
+  async getDbInfo(): Promise<{ path: string; integrity: string }> {
+    return this.invokeTauri('db_get_info');
+  }
+
+  async searchFts(query: string): Promise<string[]> {
+    return this.invokeTauri('db_search_fts', { query });
   }
 
   async saveRecoveryDraft(objectId: string, xml: string): Promise<void> {
-    return this.fallback.saveRecoveryDraft(objectId, xml);
+    return this.recoveryFallback.saveRecoveryDraft(objectId, xml);
   }
 
   async loadRecoveryDraft() {
-    return this.fallback.loadRecoveryDraft();
+    return this.recoveryFallback.loadRecoveryDraft();
   }
 
   async clearRecoveryDraft() {
-    return this.fallback.clearRecoveryDraft();
+    return this.recoveryFallback.clearRecoveryDraft();
   }
 
   async resetToDemo(): Promise<WorkspaceSnapshot> {

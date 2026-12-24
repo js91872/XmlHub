@@ -2,13 +2,18 @@ import React from 'react';
 import { HelpCircle } from 'lucide-react';
 import { DEFAULT_BRANDING } from '@/core/branding';
 
-export function HelpAboutView() {
+export function HelpAboutView({ onStartTutorial }: { onStartTutorial?: () => void }) {
   return (
     <div className="h-full overflow-y-auto p-5 max-w-3xl space-y-5 text-xs">
-      <div>
+      <div className="flex items-center justify-between gap-2">
         <h1 className="text-base font-semibold text-navy-900 dark:text-white flex items-center gap-2">
           <HelpCircle className="w-4 h-4 text-navy-700" /> Help, About &amp; Open-Source Notices
         </h1>
+        {onStartTutorial && (
+          <button type="button" onClick={onStartTutorial} className="px-3 py-1.5 bg-navy-800 text-white rounded text-xs font-medium hover:bg-navy-700">
+            Start Guided Tutorial
+          </button>
+        )}
       </div>
 
       <div className="p-5 bg-white dark:bg-navy-900 border border-steel-200 dark:border-navy-800 rounded space-y-3">

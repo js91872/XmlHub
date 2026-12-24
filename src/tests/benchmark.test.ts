@@ -117,7 +117,7 @@ describe('QA Export Artifacts & Large-Book Benchmarks', () => {
     expect(fs.existsSync(path.join(outDir, 'itl-bk-000002-en.docx'))).toBe(true);
   }, 60000);
 
-  it('runs measured 100 / 250 / 500 / 1000-page compilation & export benchmarks', async () => {
+  it('runs measured 100 / 250 / 500 / 1000-page compilation, XML, PDF & DOCX benchmarks', async () => {
     const rows: string[] = [];
     for (const target of [100, 250, 500, 1000]) {
       const { demo, book, objs, revs, pls } = makeSyntheticBook(target);
@@ -138,24 +138,36 @@ describe('QA Export Artifacts & Large-Book Benchmarks', () => {
       const xmlRes = generateConsolidatedXml(compiled);
       const xmlMs = performance.now() - tXml;
 
+      const tPdf = performance.now();
+      const pdfRes = await generatePdfPublication(compiled, demo.assets);
+      const pdfMs = performance.now() - tPdf;
+
+      let docxStr = 'skipped (>250p)';
+      if (target <= 250) {
+        const tDocx = performance.now();
+        const docxRes = await generateDocxPublication(compiled, demo.assets);
+        docxStr = `${(performance.now() - tDocx).toFixed(0)} ms (${(docxRes.sizeBytes / 1024).toFixed(0)} KB)`;
+      }
+
       const memDeltaMb = ((process.memoryUsage().heapUsed - mem0) / (1024 * 1024)).toFixed(1);
       rows.push(
-        `| ${target} pages (${objs.length} ch) | ${compileMs.toFixed(1)} ms | ${xmlMs.toFixed(1)} ms | ${(xmlRes.sizeBytes / 1024).toFixed(1)} KB | ${memDeltaMb} MB | ${compiled.manifest.length} |`,
+        `| ${target} target (${objs.length} ch) | ${compileMs.toFixed(0)} ms | ${xmlMs.toFixed(0)} ms | ${pdfMs.toFixed(0)} ms (${pdfRes.pageCount ?? '?'} actual p, ${(pdfRes.sizeBytes / 1024).toFixed(0)} KB) | ${docxStr} | ${memDeltaMb} MB |`,
       );
       expect(compiled.nodes.length).toBe(objs.length);
+      expect(pdfRes.sizeBytes).toBeGreaterThan(1000);
     }
 
-    const report = `# Performance Benchmark Report (Measured)
+    const report = `# Performance Benchmark Report (Measured — Phase 3)
 
-Environment: Linux x86_64, Node ${process.version} (Vitest runner — CPU/compilation measurements, not browser paint).
+Environment: Linux x86_64, Node ${process.version} (Vitest runner — real compilation, XML, PDF & DOCX generation).
 
-| Synthetic Target | Compile Time | Consolidated XML Time | XML Size | Heap Delta | Manifest Items |
+| Synthetic Target | Compile Time | XML Time | PDF Time (Actual Pages, Size) | DOCX Time (Size) | Heap Delta |
 |---|---|---|---|---|---|
 ${rows.join('\n')}
 
-Note: Measured in Node.js without GPU/WebView2. Real browser canvas rendering & Tauri native SQLite benchmarks should be re-run on target Windows hardware (8–16 GB RAM, SSD).
+Note: Measured in Node.js without GPU/WebView2. Real browser canvas rendering & Tauri native SQLite disk benchmarks should be re-run on target Windows hardware (8–16 GB RAM, SSD).
 `;
     fs.writeFileSync(path.resolve(process.cwd(), 'docs/BENCHMARK_REPORT.md'), report);
     expect(rows.length).toBe(4);
-  }, 60000);
+  }, 180000);
 });

@@ -198,9 +198,30 @@ export function VisualBlockEditor({
     );
 
     if (el.name === 'para') {
+      const insertInlineSymbol = (sym: string) => {
+        mutateDoc((r) => {
+          const target = r.children[childIdx];
+          if (target?.kind === 'element') {
+            setTextChild(target, `${getTextContent(target)}${sym}`);
+          }
+        }, `Inserted symbol ${sym}`);
+      };
       return (
         <div key={childIdx} className="group relative border border-transparent hover:border-steel-300 dark:hover:border-navy-600 rounded p-1.5 -mx-1.5 transition-colors">
           {controls}
+          <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex flex-wrap items-center gap-1 mb-1 text-[10px] text-slate-500">
+            {['°', '±', '×', '÷', '≤', '≥', 'µ', 'Ω', 'Nm', '→'].map((sym) => (
+              <button
+                key={sym}
+                type="button"
+                onClick={() => insertInlineSymbol(sym)}
+                className="px-1.5 py-0.2 border border-steel-200 dark:border-navy-700 rounded hover:bg-steel-100 dark:hover:bg-navy-800 font-mono"
+                title={`Insert ${sym}`}
+              >
+                {sym}
+              </button>
+            ))}
+          </div>
           <textarea
             value={getTextContent(el)}
             rows={Math.max(2, Math.ceil(getTextContent(el).length / 88))}
@@ -566,6 +587,84 @@ export function VisualBlockEditor({
               >
                 + Col
               </button>
+              <button
+                type="button"
+                onClick={() => mutateDoc((r) => {
+                  const t = r.children[childIdx];
+                  if (t?.kind !== 'element') return;
+                  const tb = findFirstChild(t, 'tbody');
+                  if (tb && findChildElements(tb, 'row').length > 1) {
+                    const last = findChildElements(tb, 'row').pop()!;
+                    const pos = tb.children.indexOf(last);
+                    if (pos !== -1) tb.children.splice(pos, 1);
+                  }
+                })}
+                className="px-1.5 py-0.5 text-[10.5px] border border-steel-300 dark:border-navy-600 rounded hover:bg-red-50 text-red-700"
+                title="Delete last body row"
+              >
+                − Row
+              </button>
+              <button
+                type="button"
+                onClick={() => mutateDoc((r) => {
+                  const t = r.children[childIdx];
+                  if (t?.kind !== 'element') return;
+                  const tb = findFirstChild(t, 'tbody');
+                  const firstRow = tb ? findChildElements(tb, 'row')[0] : undefined;
+                  if (firstRow && findChildElements(firstRow, 'cell').length >= 2) {
+                    const cells = findChildElements(firstRow, 'cell');
+                    const curSpan = Number(getAttr(cells[0], 'colspan') ?? '1') || 1;
+                    const nextSpan = Number(getAttr(cells[1], 'colspan') ?? '1') || 1;
+                    setAttr(cells[0], 'colspan', String(curSpan + nextSpan));
+                    const pos = firstRow.children.indexOf(cells[1]);
+                    if (pos !== -1) firstRow.children.splice(pos, 1);
+                  }
+                })}
+                className="px-1.5 py-0.5 text-[10.5px] border border-steel-300 dark:border-navy-600 rounded hover:bg-steel-50"
+                title="Merge first two cells of row 1"
+              >
+                Merge
+              </button>
+              <label className="px-1.5 py-0.5 text-[10.5px] border border-steel-300 dark:border-navy-600 rounded hover:bg-steel-50 cursor-pointer" title="Import CSV into table">
+                CSV
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={async (ev) => {
+                    const file = ev.target.files?.[0];
+                    if (!file) return;
+                    const text = await file.text();
+                    const parsedRows = text
+                      .trim()
+                      .split(/\r?\n/)
+                      .map((line) => line.split(',').map((c) => c.trim().replace(/^"|"$/g, '')))
+                      .filter((rw) => rw.length > 0);
+                    if (parsedRows.length === 0) return;
+                    mutateDoc((r) => {
+                      const t = r.children[childIdx];
+                      if (t?.kind !== 'element') return;
+                      const [head, ...body] = parsedRows;
+                      const mkRow = (vals: string[]): XmlElementNode => ({
+                        kind: 'element',
+                        name: 'row',
+                        attributes: [],
+                        children: vals.map((v) => ({
+                          kind: 'element',
+                          name: 'cell',
+                          attributes: [],
+                          children: [{ kind: 'text', value: v }],
+                        })),
+                      });
+                      const th = ensureChild(t, 'thead');
+                      th.children = [mkRow(head)];
+                      const tb = ensureChild(t, 'tbody');
+                      tb.children = (body.length ? body : [head]).map(mkRow);
+                    }, 'Imported CSV table');
+                    ev.target.value = '';
+                  }}
+                />
+              </label>
             </div>
           </div>
           <div className="overflow-x-auto">

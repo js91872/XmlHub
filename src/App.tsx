@@ -23,6 +23,7 @@ import { ProjectsView } from '@/components/composer/ProjectsView';
 import { NewBookModal } from '@/components/composer/NewBookModal';
 import { ImportXmlModal } from '@/components/workspace/ImportXmlModal';
 import { ImportDocxModal } from '@/components/workspace/ImportDocxModal';
+import { OnboardingModal } from '@/components/help/OnboardingModal';
 import { cn } from '@/components/common/ui';
 
 export function App() {
@@ -30,6 +31,7 @@ export function App() {
   const [newBookOpen, setNewBookOpen] = useState(false);
   const [importXmlOpen, setImportXmlOpen] = useState(false);
   const [importDocxOpen, setImportDocxOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
 
   useEffect(() => {
     void store.init();
@@ -67,7 +69,7 @@ export function App() {
       case 'settings':
         return <SettingsView />;
       case 'help':
-        return <HelpAboutView />;
+        return <HelpAboutView onStartTutorial={() => setTutorialOpen(true)} />;
       default:
         return <HomeView onNewBook={() => setNewBookOpen(true)} onImportXml={() => setImportXmlOpen(true)} />;
     }
@@ -112,6 +114,7 @@ export function App() {
       <NewBookModal open={newBookOpen} onClose={() => setNewBookOpen(false)} />
       <ImportXmlModal open={importXmlOpen} onClose={() => setImportXmlOpen(false)} />
       <ImportDocxModal open={importDocxOpen} onClose={() => setImportDocxOpen(false)} />
+      <OnboardingModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
 
       {/* Toast Notifications */}
       <div className="no-print fixed bottom-8 right-4 z-50 space-y-1.5 max-w-sm">

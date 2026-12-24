@@ -27,6 +27,22 @@ fn db_search_fts(state: State<'_, AppState>, query: String) -> Result<Vec<String
     db.search_fts(&query).map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize)]
+struct DbInfo {
+    path: String,
+    integrity: String,
+}
+
+#[tauri::command]
+fn db_get_info(state: State<'_, AppState>) -> Result<DbInfo, String> {
+    let db = state.db.lock().map_err(|e| e.to_string())?;
+    let integrity = db.integrity_check().map_err(|e| e.to_string())?;
+    Ok(DbInfo {
+        path: db.db_path().to_string(),
+        integrity,
+    })
+}
+
 #[tauri::command]
 fn db_integrity_check(state: State<'_, AppState>) -> Result<String, String> {
     let db = state.db.lock().map_err(|e| e.to_string())?;
@@ -58,6 +74,7 @@ pub fn run() {
             db_save_snapshot,
             db_search_fts,
             db_integrity_check,
+            db_get_info,
             validate_xml_secure,
             check_safe_path
         ])

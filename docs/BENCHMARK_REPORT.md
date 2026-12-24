@@ -1,12 +1,12 @@
-# Performance Benchmark Report (Measured)
+# Performance Benchmark Report (Measured — Phase 3)
 
-Environment: Linux x86_64, Node v22.23.4 (Vitest runner — CPU/compilation measurements, not browser paint).
+Environment: Linux x86_64, Node v22.23.4 (Vitest runner — real compilation, XML, PDF & DOCX generation).
 
-| Synthetic Target | Compile Time | Consolidated XML Time | XML Size | Heap Delta | Manifest Items |
+| Synthetic Target | Compile Time | XML Time | PDF Time (Actual Pages, Size) | DOCX Time (Size) | Heap Delta |
 |---|---|---|---|---|---|
-| 100 pages (50 ch) | 103.9 ms | 86.1 ms | 388.8 KB | 3.1 MB | 50 |
-| 250 pages (125 ch) | 78.4 ms | 204.8 ms | 970.6 KB | 36.4 MB | 125 |
-| 500 pages (250 ch) | 176.1 ms | 309.0 ms | 1940.4 KB | 74.2 MB | 250 |
-| 1000 pages (500 ch) | 247.9 ms | 672.5 ms | 3879.8 KB | 70.4 MB | 500 |
+| 100 target (50 ch) | 70 ms | 97 ms | 891 ms (103 actual p, 556 KB) | 225 ms (15 KB) | 5.0 MB |
+| 250 target (125 ch) | 164 ms | 212 ms | 1440 ms (253 actual p, 1367 KB) | 296 ms (22 KB) | 41.1 MB |
+| 500 target (250 ch) | 184 ms | 512 ms | 3227 ms (503 actual p, 2720 KB) | skipped (>250p) | 91.0 MB |
+| 1000 target (500 ch) | 265 ms | 702 ms | 4715 ms (1003 actual p, 5428 KB) | skipped (>250p) | 67.5 MB |
 
-Note: Measured in Node.js without GPU/WebView2. Real browser canvas rendering & Tauri native SQLite benchmarks should be re-run on target Windows hardware (8–16 GB RAM, SSD).
+Note: Measured in Node.js without GPU/WebView2. Real browser canvas rendering & Tauri native SQLite disk benchmarks should be re-run on target Windows hardware (8–16 GB RAM, SSD).

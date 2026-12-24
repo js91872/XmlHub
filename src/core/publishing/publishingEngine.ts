@@ -140,6 +140,17 @@ export function generateConsolidatedXml(
   for (const [k, v] of Object.entries(book.variables)) {
     lines.push(`    <var name="${escapeXmlAttr(k)}">${escapeXml(v)}</var>`);
   }
+  let embeddedImagesCount = 0;
+  if (options?.embedAssetsInXml && options.assets?.length) {
+    const assetMap = new Map(options.assets.map((a) => [a.id, a]));
+    const uniqueIds = Array.from(new Set(compiled.figures.map((f) => f.assetId)));
+    for (const id of uniqueIds) {
+      const asset = assetMap.get(id);
+      if (!asset) continue;
+      embeddedImagesCount += 1;
+      lines.push(`    <var name="asset:${escapeXmlAttr(asset.id)}">${escapeXml(asset.dataUrl)}</var>`);
+    }
+  }
   lines.push('  </meta>');
 
   const renderNode = (node: CompiledNode, indent: string) => {
@@ -178,26 +189,6 @@ export function generateConsolidatedXml(
   };
 
   for (const n of compiled.nodes) renderNode(n, '  ');
-
-  // Embed asset manifest in self-contained consolidated XML when requested
-  let embeddedImagesCount = 0;
-  if (options?.embedAssetsInXml && options.assets?.length) {
-    const assetMap = new Map(options.assets.map((a) => [a.id, a]));
-    const uniqueIds = Array.from(new Set(compiled.figures.map((f) => f.assetId)));
-    if (uniqueIds.length > 0) {
-      lines.push('  <!-- Self-contained embedded asset payloads (base64/data-URI) -->');
-      lines.push('  <meta>');
-      for (const id of uniqueIds) {
-        const asset = assetMap.get(id);
-        if (!asset) continue;
-        embeddedImagesCount += 1;
-        lines.push(
-          `    <var name="asset:${escapeXmlAttr(asset.id)}">${escapeXml(asset.dataUrl)}</var>`,
-        );
-      }
-      lines.push('  </meta>');
-    }
-  }
 
   lines.push('</book>');
 

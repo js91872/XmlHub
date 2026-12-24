@@ -77,6 +77,12 @@
         <xs:element name="section" type="itl:SectionType"/>
         <xs:element name="block" type="itl:BlockType"/>
         <xs:element name="group" type="itl:GroupType"/>
+        <xs:element name="para" type="itl:ParaType"/>
+        <xs:element name="list" type="itl:ListType"/>
+        <xs:element name="procedure" type="itl:ProcedureType"/>
+        <xs:element name="safety" type="itl:SafetyType"/>
+        <xs:element name="table" type="itl:TableType"/>
+        <xs:element name="figure" type="itl:FigureType"/>
         <xs:element name="ref" type="itl:RefType"/>
       </xs:choice>
     </xs:sequence>

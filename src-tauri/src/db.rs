@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 pub struct Database {
     conn: Connection,
+    path: String,
 }
 
 impl Database {
@@ -16,14 +17,24 @@ impl Database {
     pub fn open_in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
         Self::init_schema(&conn)?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            path: ":memory:".to_string(),
+        })
     }
 
     pub fn open_at(path: PathBuf) -> Result<Self> {
-        let conn = Connection::open(path)?;
+        let conn = Connection::open(&path)?;
         conn.execute_batch("PRAGMA journal_mode = WAL;")?;
         Self::init_schema(&conn)?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            path: path.to_string_lossy().to_string(),
+        })
+    }
+
+    pub fn db_path(&self) -> &str {
+        &self.path
     }
 
     fn init_schema(conn: &Connection) -> Result<()> {
@@ -165,5 +176,22 @@ mod tests {
         let hits = db.search_fts("Safety").expect("fts");
         assert_eq!(hits.len(), 1);
         assert_eq!(db.integrity_check().expect("integrity"), "ok");
+        assert_eq!(db.db_path(), ":memory:");
+    }
+
+    #[test]
+    fn test_unique_code_constraint_blocks_duplicates() {
+        let db = Database::open_in_memory().expect("open memory db");
+        db.conn
+            .execute(
+                "INSERT INTO content_objects(id, code, type, title) VALUES ('u1','ITL-CH-000001','chapter','A')",
+                [],
+            )
+            .expect("first insert");
+        let dup = db.conn.execute(
+            "INSERT INTO content_objects(id, code, type, title) VALUES ('u2','ITL-CH-000001','chapter','B')",
+            [],
+        );
+        assert!(dup.is_err());
     }
 }

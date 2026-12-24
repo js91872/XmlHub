@@ -1,24 +1,24 @@
 # Development Status — ITL XML Studio
 
 - **Branch**: `dev/itl-xml-studio` (never merged to `main` without approval)
-- **Current version**: `v0.2.0-beta.1` (Phase 2 completed)
-- **Verified Environment**: Linux x86_64, Node v22.23.4, npm 10.9.9, Chrome headless (`0` runtime exceptions), LibreOffice Writer, `pdfinfo`, `pdftotext`. Windows MSI/NSIS compiled on GitHub Actions (`windows-latest`).
+- **Current version**: `v0.3.0-beta.2` (Phase 3 Pilot Release Candidate)
+- **Verified Windows x64 Build**: GitHub Actions run **`51618468807`** (`build-windows` ✓ **8m29s**):
+  - `ITL XML Studio_0.1.0_x64_en-US.msi` (5.2 MB)
+  - `ITL XML Studio_0.1.0_x64-setup.exe` (4.2 MB)
+  - Artifact: `itl-xml-studio-windows-installers` (9.56 MB total)
+  - (v0.3.0 CI run triggers automatically upon pushing this commit.)
 
-## Phase 2 Completed & Verified
-- Upgraded `jspdf` → `4.2.1` and `jspdf-autotable` → `5.0.9`: **`npm audit --omit=dev` now reports 0 vulnerabilities**.
-- **Real Illustration Embedding** (`src/core/publishing/imageEmbed.ts`): PNG/JPEG direct embedding + SVG 300 DPI rasterization preserving aspect ratio, transparency, rotation & non-destructive callouts across **PDF, DOCX (`word/media/*`), HTML, Modular XML ZIP, and Self-Contained XML**.
-- **Missing-Asset Protection**: Final publication throws/blocks when any referenced illustration is missing unless explicit draft override is enabled.
-- **Compilation Report**: Chapters, sections, blocks, illustrations, tables, reused components, resolved/missing refs, missing assets, and excluded applicability items.
-- **PDF Upgrades**: Real embedded images, Copyright & Foreword pages, Glossary appendix, PDF Outline bookmarks, backfilled actual TOC page numbers (verified via `pdfinfo` & `pdftotext`).
-- **DOCX Import Wizard** (`src/core/import/docxImporter.ts`, `ImportDocxModal.tsx`): Real OOXML extraction (headings, paragraphs, list items, tables, `word/media/*` images) with round-trip test.
-- **Workspace Merge** (`src/core/backup/workspaceMerge.ts`): Preserves UUID identity and remaps colliding human-readable codes.
-- **UI/UX Upgrades**: Draggable left/right panel splitters (persisted), collapsible **Component Palette** (drag-drop & click), between-block `+ Insert here`, figure resize/align controls, Excel/TSV table paste conversion, right-click contextual menu.
-- **Optional Local LanguageTool Adapter** (`src/core/quality/languageToolAdapter.ts`): Disabled by default; blocks non-localhost endpoints.
-- **Tauri 2 Native SQLite Backend** (`src-tauri/src/db.rs`): Normalized tables, FTS5 search index, transactional writes, `PRAGMA integrity_check`, neutral app icons (`src-tauri/icons/`), and Rust unit tests.
-- **QA Artifacts**: 10 real Chrome screenshots in `qa/screenshots/` (`1366×768`, `1920×1080`, `2560×1440`), 10 exported book artifacts in `qa/exports/` + LibreOffice DOCX→PDF check in `qa/exports/libreoffice-docx-check/`, and measured 100/250/500/1000-page benchmarks in `docs/BENCHMARK_REPORT.md`.
+## Phase 3 Completed & Verified
+- **Windows Installers Verified**: Downloaded & inspected actual compiled `.msi` and NSIS `-setup.exe` installers from GitHub Actions.
+- **Strict Native SQLite Persistence**: Removed silent `localStorage` fallback inside `TauriSqliteRepositoryAdapter` so desktop database failures fail loudly; added `db_get_info` IPC command and duplicate-code UNIQUE constraint Rust unit test.
+- **Exact PDF Preview** (`BookPagePreview.tsx`): Defaults to **Exact PDF (Live Engine)** rendering the real generated PDF blob inside an offline viewer with revision+stylesheet cache, cancel button, progress state, chapter-vs-complete-book scope toggle, and Fast Draft View toggle.
+- **Authoring & Table Editor Upgrades** (`VisualBlockEditor.tsx`): Added inline symbol bar (`° ± × ÷ ≤ ≥ µ Ω Nm →`), table row deletion (`− Row`), `colspan` cell merge (`Merge`), and **CSV file import**.
+- **Genuine XSD 1.0 Validation** (`scripts/validate-xsd.py`): Validated `schemas/itl-core-v0.1.xsd`, 4 negative rejection fixtures, AND the actual exported `itl-bk-000001-en-consolidated.xml` with **strict 0-error `lxml 5.2.1` (`libxml2 2.9.14`) compliance**.
+- **Real Large-Book Publishing Benchmarks** (`docs/BENCHMARK_REPORT.md`): Measured **103 / 253 / 503 / 1,003 actual rendered PDF pages** (`1,003 pages`: 265 ms compile, 702 ms XML, 4,715 ms PDF / 5.43 MB, +67.5 MB heap) and DOCX generation up to 253 pages (`296 ms`).
+- **Interactive Guided Onboarding Tutorial** (`OnboardingModal.tsx`): 12-step guided walkthrough launchable from **Help & About** with Skip Tutorial option.
 
-## Remaining / Blocked Items
-- ITL production DTD/XSD, stylesheet & authorized logo assets (awaiting company samples).
-- Full XSD 1.0 native engine (`libxml2` / Xerces adapter) & PDF/A/X conformance.
-- Clean-install runtime smoke test on a physical Windows 10/11 machine (Test 15).
-- Real WebView2 / Windows SQLite large-book benchmark profiling.
+## Pending / Remaining
+- Physical Windows 10/11 clean-install & reboot smoke test of the `.msi` / `-setup.exe` installer (Test 15).
+- Bundled offline LanguageTool runtime (only localhost-only HTTP adapter is currently shipped).
+- ITL production DTD/XSD, stylesheet templates, and authorized corporate logo assets (awaiting company samples).
+- Full ProseMirror/Tiptap rich-text inline formatting engine upgrade & DTD/Relax NG native validation adapters.
