@@ -187,15 +187,17 @@ describe('ITL XML Studio — Mandatory Acceptance Scenarios', () => {
     expect(htmlText).toContain('Solis 5015 E Operator&#39;s Manual');
     expect(htmlText).toContain('filterSections');
 
-    const docxRes = await generateDocxPublication(compiled);
+    const docxRes = await generateDocxPublication(compiled, demo.assets);
     expect(docxRes.sizeBytes).toBeGreaterThan(3000);
+    expect(docxRes.embeddedImagesCount).toBeGreaterThanOrEqual(2);
     const docxBytes = new Uint8Array(await readBlobArrayBuffer(docxRes.blob));
     // Valid OOXML DOCX is a ZIP starting with PK\x03\x04
     expect(docxBytes[0]).toBe(0x50);
     expect(docxBytes[1]).toBe(0x4b);
 
-    const pdfRes = generatePdfPublication(compiled);
-    expect(pdfRes.sizeBytes).toBeGreaterThan(1500);
+    const pdfRes = await generatePdfPublication(compiled, demo.assets);
+    expect(pdfRes.sizeBytes).toBeGreaterThan(2000);
+    expect(pdfRes.embeddedImagesCount).toBeGreaterThanOrEqual(2);
     const pdfHead = new TextDecoder().decode(new Uint8Array(await readBlobArrayBuffer(pdfRes.blob)).slice(0, 5));
     expect(pdfHead).toBe('%PDF-');
   });

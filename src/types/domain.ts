@@ -184,6 +184,7 @@ export interface BookRecord {
   frontMatter: {
     coverSubtitle: string;
     foreword: string;
+    copyrightPage?: string;
     includeToc: boolean;
     includeGlossary: boolean;
     includeIndex: boolean;
@@ -402,18 +403,35 @@ export interface CompiledNode {
   children: CompiledNode[];
 }
 
+export interface CompilationReport {
+  totalChapters: number;
+  totalSections: number;
+  totalBlocks: number;
+  totalIllustrations: number;
+  totalTables: number;
+  reusedComponents: number;
+  resolvedReferences: number;
+  missingReferences: number;
+  missingAssets: number;
+  validationErrors: number;
+  validationWarnings: number;
+  excludedApplicabilityCount: number;
+  excludedApplicabilityItems: { objectCode: string; title: string; reason: string }[];
+}
+
 export interface CompiledBook {
   book: BookRecord;
   stylesheet: StylesheetConfig;
   language: string;
   applicabilityFilter: ApplicabilityRule;
   nodes: CompiledNode[];
-  figures: { number: number; assetId: string; caption: string; objectCode: string }[];
+  figures: { number: number; assetId: string; caption: string; objectCode: string; widthPct?: number; align?: string }[];
   tables: { number: number; caption: string; objectCode: string }[];
   toc: { level: number; numberLabel: string; title: string; anchorId: string; estimatedPage: number }[];
   manifest: PublicationManifestItem[];
   assetChecksums: Record<string, string>;
   diagnostics: DiagnosticIssue[];
+  report: CompilationReport;
   compiledAt: string;
   totalEstimatedPages: number;
 }

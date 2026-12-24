@@ -44,6 +44,14 @@ export function compileBook(input: CompileInput): CompiledBook {
   const figures: CompiledBook['figures'] = [];
   const tables: CompiledBook['tables'] = [];
   const toc: CompiledBook['toc'] = [];
+  const excludedApplicabilityItems: { objectCode: string; title: string; reason: string }[] = [];
+  const objectPlacementCounts = new Map<string, number>();
+  let resolvedReferences = 0;
+  let missingReferences = 0;
+  let missingAssets = 0;
+  let totalChapters = 0;
+  let totalSections = 0;
+  let totalBlocks = 0;
 
   const objectMap = new Map(input.contentObjects.map((o) => [o.id, o]));
   const assetMap = new Map(input.assets.map((a) => [a.id, a]));
@@ -171,6 +179,7 @@ export function compileBook(input: CompileInput): CompiledBook {
         } else {
           const asset = assetMap.get(assetId);
           if (!asset) {
+            missingAssets += 1;
             diagnostics.push({
               id: `cmp-miss-asset-${assetId}-${figures.length}`,
               severity: 'error',
@@ -192,6 +201,8 @@ export function compileBook(input: CompileInput): CompiledBook {
               assetId: asset.id,
               caption,
               objectCode: obj.code,
+              widthPct: Number(getAttr(el, 'width-pct') ?? '85') || 85,
+              align: getAttr(el, 'align') ?? 'center',
             });
           }
         }
@@ -211,6 +222,7 @@ export function compileBook(input: CompileInput): CompiledBook {
       if (el.name === 'xref') {
         const target = getAttr(el, 'target');
         if (target && !knownObjectIds.has(target)) {
+          missingReferences += 1;
           diagnostics.push({
             id: `cmp-xref-${obj.id}-${target}`,
             severity: 'warning',
@@ -220,6 +232,8 @@ export function compileBook(input: CompileInput): CompiledBook {
             objectCode: obj.code,
             message: `Cross-reference target "${target}" not found in compiled book.`,
           });
+        } else if (target) {
+          resolvedReferences += 1;
         }
       }
     });
@@ -292,6 +306,11 @@ export function compileBook(input: CompileInput): CompiledBook {
       });
     }
     if (!appEval.included) {
+      excludedApplicabilityItems.push({
+        objectCode: obj.code,
+        title: obj.title,
+        reason: appEval.reason,
+      });
       return null;
     }
     if (appEval.isUnknownSafetyApplicability) {
@@ -410,6 +429,13 @@ export function compileBook(input: CompileInput): CompiledBook {
 
     inspectEmbeddedXml(resolvedXml, obj, knownObjectIds);
 
+    if (obj.type === 'chapter' || p.slot === 'appendix') totalChapters += 1;
+    else if (obj.type === 'section' || obj.type === 'subsection') totalSections += 1;
+    else totalBlocks += 1;
+
+    objectPlacementCounts.set(obj.id, (objectPlacementCounts.get(obj.id) ?? 0) + 1);
+    resolvedReferences += 1;
+
     manifest.push({
       placementId: p.placementId,
       objectId: obj.id,
@@ -517,6 +543,11 @@ export function compileBook(input: CompileInput): CompiledBook {
     if (n) nodes.push(n);
   }
 
+  const reusedComponents = Array.from(objectPlacementCounts.values()).filter((c) => c > 1).length;
+  const globalReuseCount = manifest.filter((m) =>
+    input.placements.filter((p) => p.objectId === m.objectId).length > 1,
+  ).length;
+
   return {
     book: input.book,
     stylesheet: input.stylesheet,
@@ -529,6 +560,21 @@ export function compileBook(input: CompileInput): CompiledBook {
     manifest,
     assetChecksums,
     diagnostics,
+    report: {
+      totalChapters,
+      totalSections,
+      totalBlocks,
+      totalIllustrations: figures.length,
+      totalTables: tables.length,
+      reusedComponents: Math.max(reusedComponents, globalReuseCount),
+      resolvedReferences,
+      missingReferences,
+      missingAssets,
+      validationErrors: diagnostics.filter((d) => d.severity === 'error').length,
+      validationWarnings: diagnostics.filter((d) => d.severity === 'warning').length,
+      excludedApplicabilityCount: excludedApplicabilityItems.length,
+      excludedApplicabilityItems,
+    },
     compiledAt: new Date().toISOString(),
     totalEstimatedPages: Math.max(2, estimatedPage + (input.book.frontMatter.includeToc ? 1 : 0)),
   };

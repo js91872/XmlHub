@@ -93,7 +93,15 @@ function RibbonSep() {
   return <div className="w-px h-8 bg-steel-200 dark:bg-navy-700 mx-1" />;
 }
 
-export function RibbonToolbar({ onNewBook, onImportXml }: { onNewBook: () => void; onImportXml: () => void }) {
+export function RibbonToolbar({
+  onNewBook,
+  onImportXml,
+  onImportDocx,
+}: {
+  onNewBook: () => void;
+  onImportXml: () => void;
+  onImportDocx: () => void;
+}) {
   const store = useStudioStore();
   const { activeRibbonTab, setActiveRibbonTab } = store;
 
@@ -160,16 +168,17 @@ export function RibbonToolbar({ onNewBook, onImportXml }: { onNewBook: () => voi
       return;
     }
     try {
+      const pubOpts = { assets: store.assets, terminology: store.terminology, embedAssetsInXml: true, targetDpi: 300 };
       const res =
         format === 'pdf'
-          ? generatePdfPublication(compiled)
+          ? await generatePdfPublication(compiled, store.assets, pubOpts)
           : format === 'docx'
-            ? await generateDocxPublication(compiled)
+            ? await generateDocxPublication(compiled, store.assets, pubOpts)
             : format === 'xml-consolidated'
-              ? generateConsolidatedXml(compiled)
+              ? generateConsolidatedXml(compiled, pubOpts)
               : format === 'xml-modular'
-                ? await generateModularXmlPackage(compiled, store.assets)
-                : generateHtmlPublication(compiled, store.assets);
+                ? await generateModularXmlPackage(compiled, store.assets, pubOpts)
+                : generateHtmlPublication(compiled, store.assets, pubOpts);
 
       triggerDownload(res);
       store.recordPublicationRelease({
@@ -256,6 +265,7 @@ export function RibbonToolbar({ onNewBook, onImportXml }: { onNewBook: () => voi
             <RibbonBtn icon={Save} label="Save" onClick={() => void store.persist().then(() => store.pushToast('success', 'Workspace saved.'))} />
             <RibbonSep />
             <RibbonBtn icon={Upload} label="Import XML" onClick={onImportXml} />
+            <RibbonBtn icon={FileType} label="Import DOCX" onClick={onImportDocx} />
             <RibbonBtn icon={Download} label="Export" onClick={() => store.setActiveNav('publishing')} />
             <RibbonBtn icon={Printer} label="Print" onClick={() => { store.setActiveNav('books'); store.setEditorMode('preview'); setTimeout(() => window.print(), 250); }} />
             <RibbonSep />

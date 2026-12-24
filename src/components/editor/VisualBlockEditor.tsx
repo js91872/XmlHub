@@ -65,6 +65,8 @@ export function VisualBlockEditor({
   const sequences = useStudioStore((s) => s.sequences);
   const activeBook = useStudioStore((s) => s.books.find((b) => b.id === s.activeBookId));
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [insertAtIdx, setInsertAtIdx] = useState<number | null>(null);
 
   const parsed = useMemo(() => parseXmlLossless(xml), [xml]);
 
@@ -129,7 +131,7 @@ export function VisualBlockEditor({
     }, 'Removed block');
   };
 
-  const insertBlockTemplate = (templateId: string) => {
+  const insertBlockTemplate = (templateId: string, atArrayIdx?: number) => {
     const tpl = BLOCK_TEMPLATES.find((t) => t.id === templateId);
     if (!tpl) return;
     const alloc = new SequenceAllocator(sequences);
@@ -148,9 +150,41 @@ export function VisualBlockEditor({
     const snippetParsed = parseXmlLossless(snippetXml);
     if (!snippetParsed.ok || !snippetParsed.doc?.root) return;
     mutateDoc((r) => {
-      r.children.push(snippetParsed.doc!.root!);
+      if (atArrayIdx !== undefined && atArrayIdx >= 0 && atArrayIdx <= r.children.length) {
+        r.children.splice(atArrayIdx, 0, snippetParsed.doc!.root!);
+      } else {
+        r.children.push(snippetParsed.doc!.root!);
+      }
     }, `Inserted ${tpl.label}`);
     setShowAddMenu(false);
+    setInsertAtIdx(null);
+  };
+
+  const handlePasteTable = (e: React.ClipboardEvent<HTMLTextAreaElement>, atArrayIdx: number) => {
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    if (!text.includes('\t') || !text.includes('\n')) return;
+    const rows = text
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => line.split('\t').map((c) => c.trim()))
+      .filter((r) => r.length >= 2);
+    if (rows.length < 2) return;
+    e.preventDefault();
+    const alloc = new SequenceAllocator(sequences);
+    const code = alloc.next('TBL');
+    const [head, ...body] = rows;
+    const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const tblXml = `<table id="${generateUuid()}" code="${code}" repeat-header="true"><caption>Pasted Table</caption><thead><row>${head
+      .map((c) => `<cell>${esc(c)}</cell>`)
+      .join('')}</row></thead><tbody>${body
+      .map((rw) => `<row>${rw.map((c) => `<cell>${esc(c)}</cell>`).join('')}</row>`)
+      .join('')}</tbody></table>`;
+    const parsedTbl = parseXmlLossless(tblXml);
+    if (parsedTbl.ok && parsedTbl.doc?.root) {
+      mutateDoc((r) => {
+        r.children.splice(atArrayIdx + 1, 0, parsedTbl.doc!.root!);
+      }, 'Pasted Excel/TSV table');
+    }
   };
 
   const renderBlock = (el: XmlElementNode, childIdx: number, orderPos: number) => {
@@ -170,6 +204,7 @@ export function VisualBlockEditor({
           <textarea
             value={getTextContent(el)}
             rows={Math.max(2, Math.ceil(getTextContent(el).length / 88))}
+            onPaste={(e) => handlePasteTable(e, childIdx)}
             onChange={(e) => {
               const v = e.target.value;
               mutateDoc((r) => {
@@ -638,6 +673,47 @@ export function VisualBlockEditor({
             placeholder="Figure caption…"
             className="w-full px-2 py-1 text-xs font-medium text-center border border-steel-200 dark:border-navy-700 rounded bg-white dark:bg-navy-900"
           />
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
+            <label className="flex items-center gap-1.5">
+              <span>Size:</span>
+              <input
+                type="range"
+                min={25}
+                max={100}
+                step={5}
+                value={Number(getAttr(el, 'width-pct') ?? '85') || 85}
+                onChange={(e) => {
+                  const pct = e.target.value;
+                  mutateDoc((r) => {
+                    const t = r.children[childIdx];
+                    if (t?.kind === 'element') setAttr(t, 'width-pct', pct);
+                  }, 'Resized figure');
+                }}
+              />
+              <span className="font-mono w-9">{getAttr(el, 'width-pct') ?? '85'}%</span>
+            </label>
+            <div className="flex items-center gap-1">
+              <span>Align:</span>
+              {(['left', 'center', 'right'] as const).map((al) => (
+                <button
+                  key={al}
+                  type="button"
+                  onClick={() => mutateDoc((r) => {
+                    const t = r.children[childIdx];
+                    if (t?.kind === 'element') setAttr(t, 'align', al);
+                  }, 'Aligned figure')}
+                  className={cn(
+                    'px-1.5 py-0.5 border rounded capitalize',
+                    (getAttr(el, 'align') ?? 'center') === al
+                      ? 'bg-navy-800 text-white border-navy-800'
+                      : 'border-steel-300 dark:border-navy-700',
+                  )}
+                >
+                  {al}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       );
     }
@@ -672,8 +748,30 @@ export function VisualBlockEditor({
         </div>
       )}
 
-      {/* Document paper card */}
-      <div className="bg-white dark:bg-navy-900 border border-steel-200 dark:border-navy-800 rounded shadow-sm p-6 space-y-4">
+      {/* Document paper card (accepts drops from Component Palette) */}
+      <div
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes('application/x-itl-template')) {
+            e.preventDefault();
+            setDragOver(true);
+          }
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          const tplId = e.dataTransfer.getData('application/x-itl-template');
+          setDragOver(false);
+          if (tplId) {
+            e.preventDefault();
+            insertBlockTemplate(tplId);
+          }
+        }}
+        className={cn(
+          'bg-white dark:bg-navy-900 border rounded shadow-sm p-6 space-y-2 transition-colors',
+          dragOver
+            ? 'border-navy-600 ring-2 ring-navy-300 dark:ring-steel-600 bg-navy-50/30'
+            : 'border-steel-200 dark:border-navy-800',
+        )}
+      >
         <div className="border-b border-steel-200 dark:border-navy-700 pb-3">
           <div className="flex items-center gap-2 text-[10px] font-mono text-steel-500 mb-1">
             <span>{objectCode}</span>
@@ -695,11 +793,38 @@ export function VisualBlockEditor({
           />
         </div>
 
-        <div className="space-y-3">
-          {bodyChildren.map(({ node, idx }, pos) => renderBlock(node, idx, pos))}
+        <div className="space-y-1">
+          {bodyChildren.map(({ node, idx }, pos) => (
+            <React.Fragment key={idx}>
+              {renderBlock(node, idx, pos)}
+              <div className="group/ins h-3 flex items-center justify-center relative">
+                <button
+                  type="button"
+                  onClick={() => setInsertAtIdx(insertAtIdx === idx + 1 ? null : idx + 1)}
+                  className="opacity-0 group-hover/ins:opacity-100 focus:opacity-100 text-[9.5px] px-2 py-0.2 bg-navy-50 dark:bg-navy-800 text-navy-700 dark:text-steel-200 border border-navy-200 dark:border-navy-600 rounded-full transition-opacity"
+                >
+                  + Insert here
+                </button>
+              </div>
+              {insertAtIdx === idx + 1 && (
+                <div className="p-2 bg-steel-50 dark:bg-navy-950 border border-steel-300 dark:border-navy-700 rounded flex flex-wrap gap-1">
+                  {BLOCK_TEMPLATES.slice(0, 12).map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => insertBlockTemplate(tpl.id, idx + 1)}
+                      className="text-[10.5px] px-2 py-0.5 rounded bg-white dark:bg-navy-900 border border-steel-200 dark:border-navy-700 hover:border-navy-600"
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </React.Fragment>
+          ))}
           {bodyChildren.length === 0 && (
             <div className="text-center py-6 text-xs text-slate-400">
-              This component has no body blocks yet. Click "+ Insert Block" below to start authoring.
+              Drag a block from the palette on the left or click "+ Insert Content Block" below.
             </div>
           )}
         </div>

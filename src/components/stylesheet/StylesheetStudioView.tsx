@@ -70,9 +70,9 @@ export function StylesheetStudioView() {
           <label className="block">
             <span className="text-slate-500">Page Size</span>
             <select value={sheet.pageSize} onChange={(e) => update({ pageSize: e.target.value as StylesheetConfig['pageSize'] })} className="w-full mt-0.5 px-2 py-1 border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-950">
-              <option value="A4">A4 (210×297 mm)</option>
-              <option value="A5">A5 (148×210 mm)</option>
-              <option value="Letter">Letter</option>
+              <option value="A4">A4 (210×297)</option>
+              <option value="A5">A5 (148×210)</option>
+              <option value="Letter">US Letter</option>
               <option value="Custom">Custom</option>
             </select>
           </label>

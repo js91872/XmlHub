@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0-beta.1 — 2026-12-24 (Phase 2)
+
+- Upgraded `jspdf` to `4.2.1` and `jspdf-autotable` to `5.0.9` (`npm audit --omit=dev`: 0 vulnerabilities).
+- Implemented real illustration embedding (`src/core/publishing/imageEmbed.ts`) in PDF, DOCX (`word/media/*`), HTML, Modular XML ZIP, and self-contained consolidated XML, with missing-asset blocking & explicit draft override.
+- Added full `CompilationReport`, Copyright/Foreword/Glossary pages, PDF outline bookmarks, and backfilled actual TOC page numbers in PDF exports.
+- Implemented real OOXML Microsoft Word (`.docx`) Import Wizard (`src/core/import/docxImporter.ts`, `ImportDocxModal.tsx`).
+- Implemented collision-safe workspace merge with UUID preservation & human-code remapping (`src/core/backup/workspaceMerge.ts`).
+- Added optional localhost-only LanguageTool grammar adapter (`src/core/quality/languageToolAdapter.ts`).
+- Upgraded Author Studio with draggable panel splitters, collapsible Component Palette (drag-drop & click), between-block `+ Insert here`, figure resize/align controls, Excel/TSV paste-to-table, and right-click context menu.
+- Upgraded `src-tauri/src/db.rs` with normalized SQLite tables, FTS5 search, transactional writes, `PRAGMA integrity_check`, Rust unit tests, and neutral placeholder app icons (`src-tauri/icons/`).
+- Updated `.github/workflows/windows-build.yml` to run `tsc`, `npm test`, `cargo test`, build MSI/NSIS, and upload installer artifacts.
+- Captured live Chrome screenshots (`qa/screenshots/`), generated QA exports (`qa/exports/`), verified PDF (`pdfinfo`/`pdftotext`) and DOCX (`libreoffice`), and measured 100/250/500/1000-page benchmarks (`docs/BENCHMARK_REPORT.md`).
+
 ## 0.1.0-alpha.1 — 2026-12-24
 
 Initial implementation on branch `dev/itl-xml-studio` (leaving `main` untouched):

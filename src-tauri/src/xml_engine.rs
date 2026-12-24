@@ -47,3 +47,18 @@ pub fn validate_xml(xml: &str) -> ValidationSummary {
         element_count,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_valid_and_malformed_xml() {
+        let ok = validate_xml("<book><title>Test</title><para>Hi</para></book>");
+        assert!(ok.ok);
+        assert_eq!(ok.element_count, 3);
+
+        let bad = validate_xml("<book><title>Test</book>");
+        assert!(!bad.ok);
+    }
+}

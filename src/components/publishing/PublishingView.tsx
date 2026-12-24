@@ -26,6 +26,9 @@ export function PublishingView() {
     'xml-modular': false,
     html: true,
   });
+  const [allowMissingAssets, setAllowMissingAssets] = useState(false);
+  const [embedAssetsInXml, setEmbedAssetsInXml] = useState(true);
+  const [targetDpi, setTargetDpi] = useState(300);
   const [busy, setBusy] = useState(false);
 
   const book = store.books.find((b) => b.id === bookId) ?? store.books[0];
@@ -59,19 +62,34 @@ export function PublishingView() {
       store.pushToast('error', 'Publishing blocked: resolve circular references first.');
       return;
     }
+    const missingBlocked = !allowMissingAssets && compiled.report.missingAssets > 0;
+    if (missingBlocked) {
+      store.pushToast(
+        'error',
+        `Publishing blocked: ${compiled.report.missingAssets} missing illustration(s). Enable draft override to export anyway.`,
+      );
+      return;
+    }
     setBusy(true);
     try {
+      const pubOpts = {
+        assets: store.assets,
+        terminology: store.terminology,
+        allowMissingAssets,
+        embedAssetsInXml,
+        targetDpi,
+      };
       for (const fmt of formats) {
         const res =
           fmt === 'pdf'
-            ? generatePdfPublication(compiled)
+            ? await generatePdfPublication(compiled, store.assets, pubOpts)
             : fmt === 'docx'
-              ? await generateDocxPublication(compiled)
+              ? await generateDocxPublication(compiled, store.assets, pubOpts)
               : fmt === 'xml-consolidated'
-                ? generateConsolidatedXml(compiled)
+                ? generateConsolidatedXml(compiled, pubOpts)
                 : fmt === 'xml-modular'
-                  ? await generateModularXmlPackage(compiled, store.assets)
-                  : generateHtmlPublication(compiled, store.assets);
+                  ? await generateModularXmlPackage(compiled, store.assets, pubOpts)
+                  : generateHtmlPublication(compiled, store.assets, pubOpts);
         triggerDownload(res);
         store.recordPublicationRelease({
           bookId: book.id,
@@ -90,10 +108,10 @@ export function PublishingView() {
           manifest: res.manifest,
           assetChecksums: compiled.assetChecksums,
           publishedBy: store.settings.defaultAuthor,
-          notes: `Published ${fmt.toUpperCase()} (${modelFilter || 'Master edition'}).`,
+          notes: `Published ${fmt.toUpperCase()} (${modelFilter || 'Master edition'}, ${res.embeddedImagesCount} embedded image(s)).`,
         });
       }
-      store.pushToast('success', `Generated ${formats.length} publication output(s) successfully.`);
+      store.pushToast('success', `Generated ${formats.length} publication output(s) with embedded illustrations.`);
     } catch (err) {
       store.pushToast('error', `Publishing failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -175,26 +193,49 @@ export function PublishingView() {
         })}
       </div>
 
-      <div className="flex items-center justify-between bg-navy-50 dark:bg-navy-900 border border-navy-200 dark:border-navy-700 px-4 py-2.5 rounded text-xs">
-        <div className="flex items-center gap-3">
-          <Layers className="w-4 h-4 text-navy-800 dark:text-steel-300" />
-          <span>
-            Compiled snapshot: <strong>{compiled?.manifest.length ?? 0}</strong> components •{' '}
-            <strong>{compiled?.figures.length ?? 0}</strong> figures •{' '}
-            <strong>{compiled?.tables.length ?? 0}</strong> tables •{' '}
-            Est. <strong>{compiled?.totalEstimatedPages ?? 0}</strong> pages
-          </span>
+      <div className="space-y-2.5 bg-navy-50 dark:bg-navy-900 border border-navy-200 dark:border-navy-700 px-4 py-3 rounded text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <Layers className="w-4 h-4 text-navy-800 dark:text-steel-300" />
+            <span>
+              <strong>Compilation Report:</strong>{' '}
+              {compiled?.report.totalChapters ?? 0} ch •{' '}
+              {compiled?.report.totalSections ?? 0} sec •{' '}
+              {compiled?.report.totalBlocks ?? 0} blk •{' '}
+              {compiled?.report.totalIllustrations ?? 0} fig •{' '}
+              {compiled?.report.totalTables ?? 0} tbl •{' '}
+              {compiled?.report.reusedComponents ?? 0} reused •{' '}
+              {compiled?.report.excludedApplicabilityCount ?? 0} filtered out
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={busy || hasCircularRef || !Object.values(selectedFormats).some(Boolean)}
+            onClick={() =>
+              void runPublish((Object.keys(selectedFormats) as ExportFmt[]).filter((k) => selectedFormats[k]))
+            }
+            className="px-4 py-1.5 bg-navy-800 text-white font-medium rounded hover:bg-navy-700 disabled:opacity-40"
+          >
+            {busy ? 'Rendering…' : 'Batch Publish Selected Formats'}
+          </button>
         </div>
-        <button
-          type="button"
-          disabled={busy || hasCircularRef || !Object.values(selectedFormats).some(Boolean)}
-          onClick={() =>
-            void runPublish((Object.keys(selectedFormats) as ExportFmt[]).filter((k) => selectedFormats[k]))
-          }
-          className="px-4 py-1.5 bg-navy-800 text-white font-medium rounded hover:bg-navy-700 disabled:opacity-40"
-        >
-          Batch Publish Selected Formats
-        </button>
+        <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 dark:text-slate-300 border-t border-navy-100 dark:border-navy-800 pt-2">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={embedAssetsInXml} onChange={(e) => setEmbedAssetsInXml(e.target.checked)} />
+            Embed base64 illustrations inside Consolidated XML
+          </label>
+          <label className="flex items-center gap-1.5">
+            <span>Print Raster DPI:</span>
+            <select value={targetDpi} onChange={(e) => setTargetDpi(Number(e.target.value))} className="px-1.5 py-0.5 border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-950">
+              <option value={150}>150 DPI (Draft)</option>
+              <option value={300}>300 DPI (Print)</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
+            <input type="checkbox" checked={allowMissingAssets} onChange={(e) => setAllowMissingAssets(e.target.checked)} />
+            Allow missing illustrations (draft override)
+          </label>
+        </div>
       </div>
 
       {/* Pre-flight Diagnostics */}

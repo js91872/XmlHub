@@ -45,3 +45,19 @@ pub fn inspect_xml_security(xml: &str) -> Result<(), SecurityError> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_path_traversal_and_xxe_guards() {
+        assert!(validate_relative_path("../../etc/passwd").is_err());
+        assert!(validate_relative_path("C:\\Windows\\cmd.exe").is_err());
+        assert!(validate_relative_path("xml/ITL-CH-000001/r1.xml").is_ok());
+
+        let xxe = r#"<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><a/>"#;
+        assert!(inspect_xml_security(xxe).is_err());
+        assert!(inspect_xml_security("<section><title>Safe</title></section>").is_ok());
+    }
+}

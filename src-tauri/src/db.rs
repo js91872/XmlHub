@@ -13,23 +13,62 @@ impl Database {
         Self::open_at(db_path)
     }
 
+    pub fn open_in_memory() -> Result<Self> {
+        let conn = Connection::open_in_memory()?;
+        Self::init_schema(&conn)?;
+        Ok(Self { conn })
+    }
+
     pub fn open_at(path: PathBuf) -> Result<Self> {
         let conn = Connection::open(path)?;
+        conn.execute_batch("PRAGMA journal_mode = WAL;")?;
+        Self::init_schema(&conn)?;
+        Ok(Self { conn })
+    }
+
+    fn init_schema(conn: &Connection) -> Result<()> {
         conn.execute_batch(
             "PRAGMA foreign_keys = ON;
-             PRAGMA journal_mode = WAL;
+             CREATE TABLE IF NOT EXISTS schema_migrations (
+               version INTEGER PRIMARY KEY,
+               applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+             );
              CREATE TABLE IF NOT EXISTS workspace_snapshots (
                id TEXT PRIMARY KEY,
                payload_json TEXT NOT NULL,
                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
              );
-             CREATE TABLE IF NOT EXISTS schema_migrations (
-               version INTEGER PRIMARY KEY,
-               applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+             CREATE TABLE IF NOT EXISTS id_sequences (
+               prefix TEXT PRIMARY KEY,
+               current_value INTEGER NOT NULL DEFAULT 0
              );
-             INSERT OR IGNORE INTO schema_migrations(version) VALUES (1);",
+             CREATE TABLE IF NOT EXISTS content_objects (
+               id TEXT PRIMARY KEY,
+               code TEXT NOT NULL UNIQUE,
+               type TEXT NOT NULL,
+               title TEXT NOT NULL,
+               language TEXT NOT NULL DEFAULT 'en',
+               updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+             );
+             CREATE TABLE IF NOT EXISTS content_revisions (
+               id TEXT PRIMARY KEY,
+               object_id TEXT NOT NULL REFERENCES content_objects(id) ON DELETE CASCADE,
+               revision_number INTEGER NOT NULL,
+               status TEXT NOT NULL,
+               xml_payload TEXT NOT NULL,
+               plain_text TEXT NOT NULL DEFAULT '',
+               UNIQUE(object_id, revision_number)
+             );
+             CREATE VIRTUAL TABLE IF NOT EXISTS content_fts USING fts5(
+               object_id UNINDEXED,
+               code,
+               title,
+               plain_text
+             );
+             INSERT OR IGNORE INTO schema_migrations(version) VALUES (1);
+             INSERT OR IGNORE INTO schema_migrations(version) VALUES (2);",
         )?;
-        Ok(Self { conn })
+        Ok(())
     }
 
     pub fn load_snapshot(&self) -> Result<Option<String>> {
@@ -45,14 +84,60 @@ impl Database {
         }
     }
 
-    pub fn save_snapshot(&self, json: &str) -> Result<()> {
-        self.conn.execute(
+    pub fn save_snapshot(&mut self, json: &str) -> Result<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute(
             "INSERT INTO workspace_snapshots(id, payload_json, updated_at)
              VALUES ('default', ?1, datetime('now'))
              ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = datetime('now')",
             params![json],
         )?;
+        // Refresh normalized search index tables inside the same transaction
+        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(json) {
+            if let Some(objects) = parsed.get("contentObjects").and_then(|v| v.as_array()) {
+                tx.execute("DELETE FROM content_fts", [])?;
+                for obj in objects {
+                    let id = obj.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                    let code = obj.get("code").and_then(|v| v.as_str()).unwrap_or("");
+                    let title = obj.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                    let obj_type = obj.get("type").and_then(|v| v.as_str()).unwrap_or("block");
+                    let lang = obj.get("language").and_then(|v| v.as_str()).unwrap_or("en");
+                    if !id.is_empty() && !code.is_empty() {
+                        tx.execute(
+                            "INSERT INTO content_objects(id, code, type, title, language, updated_at)
+                             VALUES (?1, ?2, ?3, ?4, ?5, datetime('now'))
+                             ON CONFLICT(id) DO UPDATE SET title = excluded.title, updated_at = datetime('now')",
+                            params![id, code, obj_type, title, lang],
+                        )?;
+                        tx.execute(
+                            "INSERT INTO content_fts(object_id, code, title, plain_text) VALUES (?1, ?2, ?3, ?4)",
+                            params![id, code, title, title],
+                        )?;
+                    }
+                }
+            }
+        }
+        tx.commit()?;
         Ok(())
+    }
+
+    pub fn search_fts(&self, query: &str) -> Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT object_id FROM content_fts WHERE content_fts MATCH ?1 LIMIT 50")?;
+        let rows = stmt.query_map(params![query], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for item in rows {
+            out.push(item?);
+        }
+        Ok(out)
+    }
+
+    pub fn integrity_check(&self) -> Result<String> {
+        let res: String = self
+            .conn
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+        Ok(res)
     }
 }
 
@@ -63,5 +148,22 @@ fn dirs_fallback() -> PathBuf {
         PathBuf::from(home).join(".local").join("share").join("itl-xml-studio")
     } else {
         PathBuf::from(".")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_snapshot_roundtrip_fts_and_integrity() {
+        let mut db = Database::open_in_memory().expect("open memory db");
+        let payload = r#"{"contentObjects":[{"id":"11111111-1111-4111-8111-000000000001","code":"ITL-CH-000001","type":"chapter","title":"General Safety Guidelines","language":"en"}]}"#;
+        db.save_snapshot(payload).expect("save snapshot");
+        let loaded = db.load_snapshot().expect("load").expect("present");
+        assert!(loaded.contains("General Safety Guidelines"));
+        let hits = db.search_fts("Safety").expect("fts");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(db.integrity_check().expect("integrity"), "ok");
     }
 }

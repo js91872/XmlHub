@@ -22,12 +22,14 @@ import { TemplatesView } from '@/components/composer/TemplatesView';
 import { ProjectsView } from '@/components/composer/ProjectsView';
 import { NewBookModal } from '@/components/composer/NewBookModal';
 import { ImportXmlModal } from '@/components/workspace/ImportXmlModal';
+import { ImportDocxModal } from '@/components/workspace/ImportDocxModal';
 import { cn } from '@/components/common/ui';
 
 export function App() {
   const store = useStudioStore();
   const [newBookOpen, setNewBookOpen] = useState(false);
   const [importXmlOpen, setImportXmlOpen] = useState(false);
+  const [importDocxOpen, setImportDocxOpen] = useState(false);
 
   useEffect(() => {
     void store.init();
@@ -78,7 +80,11 @@ export function App() {
 
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         {!store.fullScreenAuthor && (
-          <RibbonToolbar onNewBook={() => setNewBookOpen(true)} onImportXml={() => setImportXmlOpen(true)} />
+          <RibbonToolbar
+            onNewBook={() => setNewBookOpen(true)}
+            onImportXml={() => setImportXmlOpen(true)}
+            onImportDocx={() => setImportDocxOpen(true)}
+          />
         )}
         <main className="flex-1 overflow-hidden">{renderMain()}</main>
         {/* Compact Status Bar */}
@@ -105,6 +111,7 @@ export function App() {
       <CommandPalette onNewBook={() => setNewBookOpen(true)} />
       <NewBookModal open={newBookOpen} onClose={() => setNewBookOpen(false)} />
       <ImportXmlModal open={importXmlOpen} onClose={() => setImportXmlOpen(false)} />
+      <ImportDocxModal open={importDocxOpen} onClose={() => setImportDocxOpen(false)} />
 
       {/* Toast Notifications */}
       <div className="no-print fixed bottom-8 right-4 z-50 space-y-1.5 max-w-sm">
