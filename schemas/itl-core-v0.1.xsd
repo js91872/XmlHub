@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  PROVISIONAL DEVELOPMENT SCHEMA — ITL Core XML v0.1
+  NOTICE: This schema is a provisional development format created for ITL XML Studio.
+  It MUST NOT be assumed to match the existing ITL production XML schema or DTD.
+  Replace or supplement via Schema Manager once representative ITL production XML,
+  DTD/XSD, stylesheets and published PDF samples are provided.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="https://itl-xml-studio.local/schema/core/0.1"
+           xmlns:itl="https://itl-xml-studio.local/schema/core/0.1"
+           elementFormDefault="qualified">
+
+  <xs:simpleType name="UuidType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="HumanCodeType">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="ITL-[A-Z]{2,4}-[0-9]{6}"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="SafetyLevelType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="DANGER"/>
+      <xs:enumeration value="WARNING"/>
+      <xs:enumeration value="CAUTION"/>
+      <xs:enumeration value="NOTICE"/>
+      <xs:enumeration value="NOTE"/>
+      <xs:enumeration value="TIP"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:attributeGroup name="IdentityAttrs">
+    <xs:attribute name="id" type="itl:UuidType" use="required"/>
+    <xs:attribute name="code" type="itl:HumanCodeType" use="required"/>
+    <xs:attribute name="rev" type="xs:positiveInteger" use="optional"/>
+    <xs:attribute name="lang" type="xs:string" use="optional"/>
+    <xs:attribute name="applicability" type="xs:string" use="optional"/>
+    <xs:attribute name="source-id" type="itl:UuidType" use="optional"/>
+    <xs:attribute name="placement-id" type="itl:UuidType" use="optional"/>
+  </xs:attributeGroup>
+
+  <xs:element name="book">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="title" type="xs:string"/>
+        <xs:element name="meta" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="var" minOccurs="0" maxOccurs="unbounded">
+                <xs:complexType>
+                  <xs:simpleContent>
+                    <xs:extension base="xs:string">
+                      <xs:attribute name="name" type="xs:string" use="required"/>
+                    </xs:extension>
+                  </xs:simpleContent>
+                </xs:complexType>
+              </xs:element>
+            </xs:sequence>
+          </xs:complexType>
+        </xs:element>
+        <xs:element name="chapter" minOccurs="0" maxOccurs="unbounded" type="itl:ChapterType"/>
+        <xs:element name="appendix" minOccurs="0" maxOccurs="unbounded" type="itl:ChapterType"/>
+      </xs:sequence>
+      <xs:attributeGroup ref="itl:IdentityAttrs"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:complexType name="ChapterType">
+    <xs:sequence>
+      <xs:element name="title" type="xs:string"/>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="section" type="itl:SectionType"/>
+        <xs:element name="block" type="itl:BlockType"/>
+        <xs:element name="group" type="itl:GroupType"/>
+        <xs:element name="ref" type="itl:RefType"/>
+      </xs:choice>
+    </xs:sequence>
+    <xs:attributeGroup ref="itl:IdentityAttrs"/>
+  </xs:complexType>
+
+  <xs:complexType name="SectionType">
+    <xs:sequence>
+      <xs:element name="title" type="xs:string"/>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="section" type="itl:SectionType"/>
+        <xs:element name="group" type="itl:GroupType"/>
+        <xs:element name="block" type="itl:BlockType"/>
+        <xs:element name="para" type="itl:ParaType"/>
+        <xs:element name="list" type="itl:ListType"/>
+        <xs:element name="procedure" type="itl:ProcedureType"/>
+        <xs:element name="safety" type="itl:SafetyType"/>
+        <xs:element name="table" type="itl:TableType"/>
+        <xs:element name="figure" type="itl:FigureType"/>
+        <xs:element name="ref" type="itl:RefType"/>
+        <xs:any namespace="##other" processContents="lax"/>
+      </xs:choice>
+    </xs:sequence>
+    <xs:attributeGroup ref="itl:IdentityAttrs"/>
+  </xs:complexType>
+
+  <xs:complexType name="GroupType">
+    <xs:sequence>
+      <xs:element name="title" type="xs:string" minOccurs="0"/>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="para" type="itl:ParaType"/>
+        <xs:element name="list" type="itl:ListType"/>
+        <xs:element name="procedure" type="itl:ProcedureType"/>
+        <xs:element name="safety" type="itl:SafetyType"/>
+        <xs:element name="table" type="itl:TableType"/>
+        <xs:element name="figure" type="itl:FigureType"/>
+        <xs:element name="ref" type="itl:RefType"/>
+      </xs:choice>
+    </xs:sequence>
+    <xs:attributeGroup ref="itl:IdentityAttrs"/>
+    <xs:attribute name="layout" type="xs:string" use="optional"/>
+  </xs:complexType>
+
+  <xs:complexType name="BlockType">
+    <xs:sequence>
+      <xs:element name="title" type="xs:string" minOccurs="0"/>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element name="para" type="itl:ParaType"/>
+        <xs:element name="list" type="itl:ListType"/>
+        <xs:element name="procedure" type="itl:ProcedureType"/>
+        <xs:element name="safety" type="itl:SafetyType"/>
+        <xs:element name="table" type="itl:TableType"/>
+        <xs:element name="figure" type="itl:FigureType"/>
+        <xs:any namespace="##other" processContents="lax"/>
+      </xs:choice>
+    </xs:sequence>
+    <xs:attributeGroup ref="itl:IdentityAttrs"/>
+    <xs:attribute name="kind" type="xs:string" use="optional"/>
+  </xs:complexType>
+
+  <xs:complexType name="ParaType" mixed="true">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="b" type="xs:string"/>
+      <xs:element name="i" type="xs:string"/>
+      <xs:element name="u" type="xs:string"/>
+      <xs:element name="sup" type="xs:string"/>
+      <xs:element name="sub" type="xs:string"/>
+      <xs:element name="term" type="xs:string"/>
+      <xs:element name="varref" type="xs:string"/>
+      <xs:element name="xref">
+        <xs:complexType>
+          <xs:simpleContent>
+            <xs:extension base="xs:string">
+              <xs:attribute name="target" type="xs:string" use="required"/>
+            </xs:extension>
+          </xs:simpleContent>
+        </xs:complexType>
+      </xs:element>
+    </xs:choice>
+    <xs:attribute name="id" type="itl:UuidType" use="optional"/>
+    <xs:attribute name="align" type="xs:string" use="optional"/>
+  </xs:complexType>
+
+  <xs:complexType name="ListType">
+    <xs:sequence>
+      <xs:element name="item" maxOccurs="unbounded" type="itl:ParaType"/>
+    </xs:sequence>
+    <xs:attribute name="type" use="optional">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="bullet"/>
+          <xs:enumeration value="ordered"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+  </xs:complexType>
+
+  <xs:complexType name="ProcedureType">
+    <xs:sequence>
+      <xs:element name="title" type="xs:string" minOccurs="0"/>
+      <xs:element name="prereq" type="itl:ParaType" minOccurs="0"/>
+      <xs:element name="step" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="action" type="itl:ParaType"/>
+            <xs:element name="result" type="itl:ParaType" minOccurs="0"/>
+            <xs:element name="safety" type="itl:SafetyType" minOccurs="0" maxOccurs="unbounded"/>
+          </xs:sequence>
+          <xs:attribute name="id" type="itl:UuidType" use="optional"/>
+          <xs:attribute name="code" type="itl:HumanCodeType" use="optional"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attributeGroup ref="itl:IdentityAttrs"/>
+    <xs:attribute name="kind" type="xs:string" use="optional"/>
+  </xs:complexType>
+
+  <xs:complexType name="SafetyType">
+    <xs:sequence>
+      <xs:element name="hazard" type="xs:string"/>
+      <xs:element name="consequence" type="xs:string" minOccurs="0"/>
+      <xs:element name="avoidance" type="xs:string"/>
+    </xs:sequence>
+    <xs:attributeGroup ref="itl:IdentityAttrs"/>
+    <xs:attribute name="level" type="itl:SafetyLevelType" use="required"/>
+    <xs:attribute name="symbol" type="xs:string" use="optional"/>
+    <xs:attribute name="source-ref" type="xs:string" use="optional"/>
+  </xs:complexType>
+
+  <xs:complexType name="TableType">
+    <xs:sequence>
+      <xs:element name="caption" type="xs:string" minOccurs="0"/>
+      <xs:element name="thead" minOccurs="0">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="row" maxOccurs="unbounded" type="itl:RowType"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="tbody">
+        <xs:complexType>
+          <xs:sequence>
+            <xs:element name="row" maxOccurs="unbounded" type="itl:RowType"/>
+          </xs:sequence>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attributeGroup ref="itl:IdentityAttrs"/>
+    <xs:attribute name="repeat-header" type="xs:boolean" use="optional"/>
+    <xs:attribute name="template" type="xs:string" use="optional"/>
+  </xs:complexType>
+
+  <xs:complexType name="RowType">
+    <xs:sequence>
+      <xs:element name="cell" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:simpleContent>
+            <xs:extension base="xs:string">
+              <xs:attribute name="colspan" type="xs:positiveInteger" use="optional"/>
+              <xs:attribute name="rowspan" type="xs:positiveInteger" use="optional"/>
+              <xs:attribute name="align" type="xs:string" use="optional"/>
+              <xs:attribute name="width" type="xs:string" use="optional"/>
+            </xs:extension>
+          </xs:simpleContent>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="FigureType">
+    <xs:sequence>
+      <xs:element name="caption" type="xs:string"/>
+      <xs:element name="alt" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+    <xs:attributeGroup ref="itl:IdentityAttrs"/>
+    <xs:attribute name="asset-id" type="itl:UuidType" use="required"/>
+    <xs:attribute name="align" type="xs:string" use="optional"/>
+    <xs:attribute name="width-pct" type="xs:positiveInteger" use="optional"/>
+  </xs:complexType>
+
+  <xs:complexType name="RefType">
+    <xs:attribute name="placement-id" type="itl:UuidType" use="required"/>
+    <xs:attribute name="target-id" type="itl:UuidType" use="required"/>
+    <xs:attribute name="mode" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="linked"/>
+          <xs:enumeration value="pinned"/>
+          <xs:enumeration value="latest-approved"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="pinned-rev" type="xs:positiveInteger" use="optional"/>
+  </xs:complexType>
+
+</xs:schema>

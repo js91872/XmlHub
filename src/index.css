@@ -1,0 +1,99 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    font-size: 13px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #94a3b8 transparent;
+  }
+
+  .dark * {
+    scrollbar-color: #3f5573 transparent;
+  }
+}
+
+.xml-syntax-tag {
+  color: #1d4ed8;
+}
+.dark .xml-syntax-tag {
+  color: #60a5fa;
+}
+.xml-syntax-attr {
+  color: #0f766e;
+}
+.dark .xml-syntax-attr {
+  color: #5eead4;
+}
+.xml-syntax-val {
+  color: #b45309;
+}
+.dark .xml-syntax-val {
+  color: #fbbf24;
+}
+.xml-syntax-comment {
+  color: #64748b;
+  font-style: italic;
+}
+
+.paper-sheet {
+  background: #ffffff;
+  color: #111827;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+
+@keyframes itl-progress {
+  0% {
+    width: 0%;
+  }
+  65% {
+    width: 82%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+.animate-itl-progress {
+  animation: itl-progress 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 18mm 16mm 18mm 16mm;
+  }
+
+  body,
+  html,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-area {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+  }
+
+  .paper-sheet {
+    box-shadow: none !important;
+    page-break-after: always;
+    margin: 0 !important;
+  }
+}

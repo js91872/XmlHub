@@ -1,0 +1,34 @@
+name: Build Windows Desktop Installer (Tauri 2)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - dev/itl-xml-studio
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run unit & acceptance tests
+        run: npm test
+
+      - name: Build Tauri 2 Windows MSI & NSIS installer
+        uses: tauri-apps/tauri-action@v0
+        with:
+          args: --bundles msi,nsis
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

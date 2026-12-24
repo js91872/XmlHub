@@ -1,0 +1,265 @@
+import React, { useMemo, useState } from 'react';
+import { FileText, FileType, FileCode2, Archive, Globe, AlertTriangle, CheckCircle2, Layers } from 'lucide-react';
+import { useStudioStore } from '@/store/useStudioStore';
+import { compileBook } from '@/core/compiler/compiler';
+import {
+  generateConsolidatedXml,
+  generateDocxPublication,
+  generateHtmlPublication,
+  generateModularXmlPackage,
+  generatePdfPublication,
+  triggerDownload,
+} from '@/core/publishing/publishingEngine';
+import { formatBytes, formatShortDate } from '@/components/common/ui';
+
+type ExportFmt = 'pdf' | 'docx' | 'xml-consolidated' | 'xml-modular' | 'html';
+
+export function PublishingView() {
+  const store = useStudioStore();
+  const [bookId, setBookId] = useState(store.activeBookId ?? store.books[0]?.id ?? '');
+  const [language, setLanguage] = useState('en');
+  const [modelFilter, setModelFilter] = useState('');
+  const [selectedFormats, setSelectedFormats] = useState<Record<ExportFmt, boolean>>({
+    pdf: true,
+    docx: true,
+    'xml-consolidated': true,
+    'xml-modular': false,
+    html: true,
+  });
+  const [busy, setBusy] = useState(false);
+
+  const book = store.books.find((b) => b.id === bookId) ?? store.books[0];
+  const sheet = book
+    ? (store.stylesheets.find((s) => s.id === book.stylesheetId) ?? store.stylesheets[0])
+    : store.stylesheets[0];
+
+  const compiled = useMemo(() => {
+    if (!book || !sheet) return null;
+    return compileBook({
+      book,
+      placements: store.placements,
+      contentObjects: store.contentObjects,
+      contentRevisions: store.contentRevisions,
+      assets: store.assets,
+      stylesheet: sheet,
+      translations: store.translations,
+      language,
+      applicabilityFilter: modelFilter ? { tractorModel: [modelFilter] } : {},
+      allowUnapproved: true,
+    });
+  }, [book, sheet, store.placements, store.contentObjects, store.contentRevisions, store.assets, store.translations, language, modelFilter]);
+
+  const errors = compiled?.diagnostics.filter((d) => d.severity === 'error') ?? [];
+  const warnings = compiled?.diagnostics.filter((d) => d.severity === 'warning') ?? [];
+  const hasCircularRef = errors.some((e) => e.ruleId === 'CMP-CIRCULAR-REF');
+
+  const runPublish = async (formats: ExportFmt[]) => {
+    if (!book || !sheet || !compiled) return;
+    if (hasCircularRef) {
+      store.pushToast('error', 'Publishing blocked: resolve circular references first.');
+      return;
+    }
+    setBusy(true);
+    try {
+      for (const fmt of formats) {
+        const res =
+          fmt === 'pdf'
+            ? generatePdfPublication(compiled)
+            : fmt === 'docx'
+              ? await generateDocxPublication(compiled)
+              : fmt === 'xml-consolidated'
+                ? generateConsolidatedXml(compiled)
+                : fmt === 'xml-modular'
+                  ? await generateModularXmlPackage(compiled, store.assets)
+                  : generateHtmlPublication(compiled, store.assets);
+        triggerDownload(res);
+        store.recordPublicationRelease({
+          bookId: book.id,
+          bookCode: book.code,
+          bookTitle: book.title,
+          format: fmt,
+          stylesheetId: sheet.id,
+          stylesheetRevision: sheet.revision,
+          language,
+          applicabilityFilter: modelFilter ? { tractorModel: [modelFilter] } : {},
+          status: errors.length > 0 ? 'warning' : 'success',
+          warningCount: warnings.length,
+          errorCount: errors.length,
+          fileSizeBytes: res.sizeBytes,
+          fileName: res.fileName,
+          manifest: res.manifest,
+          assetChecksums: compiled.assetChecksums,
+          publishedBy: store.settings.defaultAuthor,
+          notes: `Published ${fmt.toUpperCase()} (${modelFilter || 'Master edition'}).`,
+        });
+      }
+      store.pushToast('success', `Generated ${formats.length} publication output(s) successfully.`);
+    } catch (err) {
+      store.pushToast('error', `Publishing failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="h-full overflow-y-auto p-5 space-y-5">
+      <div>
+        <h1 className="text-base font-semibold text-navy-900 dark:text-white">Multi-Format Publishing Engine</h1>
+        <p className="text-xs text-slate-500">Compile and publish reproducible PDF, editable Word DOCX, Consolidated XML, Modular XML ZIP packages, and offline HTML books from the same resolved publication model.</p>
+      </div>
+
+      {/* Publication configuration */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-3 p-4 bg-white dark:bg-navy-900 border border-steel-200 dark:border-navy-800 rounded text-xs">
+        <label className="block md:col-span-2">
+          <span className="font-medium text-slate-700 dark:text-slate-200">Select Book</span>
+          <select value={bookId} onChange={(e) => setBookId(e.target.value)} className="w-full mt-1 px-2.5 py-1.5 border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-950">
+            {store.books.map((b) => <option key={b.id} value={b.id}>{b.code} — {b.title}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className="font-medium text-slate-700 dark:text-slate-200">Language Edition</span>
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} className="w-full mt-1 px-2.5 py-1.5 border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-950">
+            <option value="en">English (en)</option>
+            <option value="de">German (de)</option>
+            <option value="hi">Hindi (hi)</option>
+            <option value="fr">French (fr)</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className="font-medium text-slate-700 dark:text-slate-200">Variant Filter (Applicability)</span>
+          <select value={modelFilter} onChange={(e) => setModelFilter(e.target.value)} className="w-full mt-1 px-2.5 py-1.5 border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-950">
+            <option value="">Master (All Models)</option>
+            <option value="Solis 5015 E">Solis 5015 E</option>
+            <option value="Sonalika DI 750 III">Sonalika DI 750 III</option>
+            <option value="Solis 9015 CRDi">Solis 9015 CRDi</option>
+          </select>
+        </label>
+      </div>
+
+      {/* Format Cards + Batch Button */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+        {(
+          [
+            { fmt: 'pdf', label: 'PDF Publication', desc: 'Binary PDF, headers/footers, TOC, selectable text', icon: FileText },
+            { fmt: 'docx', label: 'Word (DOCX)', desc: 'Editable OOXML styles, tables & safety boxes', icon: FileType },
+            { fmt: 'xml-consolidated', label: 'Consolidated XML', desc: 'Single resolved XML with source provenance', icon: FileCode2 },
+            { fmt: 'xml-modular', label: 'Modular XML ZIP', desc: 'Bookmap, components, XSD, assets, manifest', icon: Archive },
+            { fmt: 'html', label: 'Offline HTML Book', desc: 'Standalone HTML5 with TOC & live search', icon: Globe },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          return (
+            <div key={item.fmt} className="p-3 bg-white dark:bg-navy-900 border border-steel-200 dark:border-navy-800 rounded flex flex-col justify-between gap-2.5">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <Icon className="w-4 h-4 text-navy-700 dark:text-steel-300" />
+                  <input
+                    type="checkbox"
+                    checked={selectedFormats[item.fmt]}
+                    onChange={(e) => setSelectedFormats((s) => ({ ...s, [item.fmt]: e.target.checked }))}
+                  />
+                </div>
+                <div className="font-semibold text-navy-900 dark:text-white">{item.label}</div>
+                <div className="text-[10.5px] text-slate-500">{item.desc}</div>
+              </div>
+              <button
+                type="button"
+                disabled={busy || hasCircularRef || !compiled}
+                onClick={() => void runPublish([item.fmt])}
+                className="w-full py-1.5 bg-navy-800 text-white rounded hover:bg-navy-700 disabled:opacity-40 font-medium"
+              >
+                Export
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center justify-between bg-navy-50 dark:bg-navy-900 border border-navy-200 dark:border-navy-700 px-4 py-2.5 rounded text-xs">
+        <div className="flex items-center gap-3">
+          <Layers className="w-4 h-4 text-navy-800 dark:text-steel-300" />
+          <span>
+            Compiled snapshot: <strong>{compiled?.manifest.length ?? 0}</strong> components •{' '}
+            <strong>{compiled?.figures.length ?? 0}</strong> figures •{' '}
+            <strong>{compiled?.tables.length ?? 0}</strong> tables •{' '}
+            Est. <strong>{compiled?.totalEstimatedPages ?? 0}</strong> pages
+          </span>
+        </div>
+        <button
+          type="button"
+          disabled={busy || hasCircularRef || !Object.values(selectedFormats).some(Boolean)}
+          onClick={() =>
+            void runPublish((Object.keys(selectedFormats) as ExportFmt[]).filter((k) => selectedFormats[k]))
+          }
+          className="px-4 py-1.5 bg-navy-800 text-white font-medium rounded hover:bg-navy-700 disabled:opacity-40"
+        >
+          Batch Publish Selected Formats
+        </button>
+      </div>
+
+      {/* Pre-flight Diagnostics */}
+      <div className="bg-white dark:bg-navy-900 border border-steel-200 dark:border-navy-800 rounded">
+        <div className="px-3 py-2 border-b border-steel-200 dark:border-navy-800 flex items-center justify-between text-xs">
+          <span className="font-semibold text-navy-900 dark:text-white">Pre-Flight Compilation Diagnostics</span>
+          <span className="text-[11px] flex items-center gap-2">
+            {errors.length === 0 ? (
+              <span className="text-emerald-700 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> 0 Errors</span>
+            ) : (
+              <span className="text-red-700 font-semibold flex items-center gap-1"><AlertTriangle className="w-3.5 h-3.5" /> {errors.length} Error(s)</span>
+            )}
+            <span className="text-amber-700">{warnings.length} Warning(s)</span>
+          </span>
+        </div>
+        <div className="max-h-48 overflow-y-auto divide-y divide-steel-100 dark:divide-navy-800 text-[11px]">
+          {compiled?.diagnostics.map((d) => (
+            <div key={d.id} className="px-3 py-1.5 flex items-center gap-2">
+              <span className={d.severity === 'error' ? 'text-red-700 font-bold uppercase w-14' : d.severity === 'warning' ? 'text-amber-700 font-bold uppercase w-14' : 'text-sky-700 uppercase w-14'}>
+                {d.severity}
+              </span>
+              <span className="font-mono text-slate-500">{d.objectCode ?? d.ruleId}</span>
+              <span className="flex-1 text-slate-700 dark:text-slate-200">{d.message}</span>
+            </div>
+          ))}
+          {compiled?.diagnostics.length === 0 && (
+            <div className="p-3 text-emerald-700">All references, revisions, assets, and metadata validated cleanly.</div>
+          )}
+        </div>
+      </div>
+
+      {/* Publication History & Immutable Manifests */}
+      <div className="bg-white dark:bg-navy-900 border border-steel-200 dark:border-navy-800 rounded overflow-x-auto">
+        <div className="px-3 py-2 border-b border-steel-200 dark:border-navy-800 text-xs font-semibold text-navy-900 dark:text-white">
+          Publication History ({store.releases.length})
+        </div>
+        <table className="w-full text-xs">
+          <thead className="bg-steel-50 dark:bg-navy-950 text-left text-[11px] text-slate-600 dark:text-slate-400">
+            <tr>
+              <th className="px-3 py-2">Release</th>
+              <th className="px-3 py-2">Book</th>
+              <th className="px-3 py-2">Format</th>
+              <th className="px-3 py-2">File</th>
+              <th className="px-3 py-2">Lang</th>
+              <th className="px-3 py-2">Manifest Items</th>
+              <th className="px-3 py-2">Size</th>
+              <th className="px-3 py-2">Date</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-steel-100 dark:divide-navy-800">
+            {store.releases.map((r) => (
+              <tr key={r.id}>
+                <td className="px-3 py-2 font-mono text-[11px]">{r.code}</td>
+                <td className="px-3 py-2">{r.bookCode}</td>
+                <td className="px-3 py-2 uppercase font-mono text-[11px]">{r.format}</td>
+                <td className="px-3 py-2 font-medium">{r.fileName}</td>
+                <td className="px-3 py-2 uppercase">{r.language}</td>
+                <td className="px-3 py-2 font-mono">{r.manifest.length}</td>
+                <td className="px-3 py-2 font-mono">{formatBytes(r.fileSizeBytes)}</td>
+                <td className="px-3 py-2 text-slate-500">{formatShortDate(r.publishedAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

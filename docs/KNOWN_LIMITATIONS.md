@@ -1,0 +1,8 @@
+# Known Limitations
+
+1. **Native Rust/Tauri Compilation**: Rust/Cargo and the Windows toolchain are not installed in this Linux development environment; `src-tauri/` was authored and structured cleanly for Tauri 2 MSI/NSIS builds, and `.github/workflows/windows-build.yml` is provided, but the compiled `.msi`/`.exe` binaries have not yet been built or tested on a clean Windows machine (Test 15).
+2. **Provisional XML Schema**: `ITL Core XML v0.1` is a provisional development schema. Actual ITL production XML/DTD/stylesheet compatibility requires authorized production sample files.
+3. **PDF & DOCX Vector Image Embedding**: Offline HTML and Page Preview render full inline SVG and raster illustrations directly. Binary PDF (`jsPDF`) and Word (`docx`) currently emit numbered figure frames with asset IDs and captions rather than rasterized SVG bitmaps; SVG-to-PNG offscreen rasterization for PDF/DOCX embedding is queued for the next increment.
+4. **External Standards & Tools**: Local LanguageTool grammar server, XLIFF/TBX interchange, PDF/A/X conformance validation, EPS/CGM legacy vector conversion, Word `.docx` import wizard, and full Monaco Editor bundling are planned future adapter integrations.
+5. **Single-User Standalone Storage**: Browser persistence uses `localStorage` snapshot storage (with `src-tauri/src/db.rs` SQLite ready for desktop builds). Multi-user concurrency and authentication require a future shared enterprise repository backend (PostgreSQL + REST API).
+6. **Performance Benchmarks**: Synthetic 500-page and 1,000-page publication benchmarks (Test 11) have not yet been executed.
