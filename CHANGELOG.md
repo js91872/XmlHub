@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0-rc.1 — 2026-12-24 (Phase 4 Pilot Release Candidate)
+
+- Verified GitHub Actions Windows build `51622263589` (`b516610`) passed in `5m27s` (`itl-xml-studio-windows-installers`, 9.58 MB).
+- Bumped version consistently to `0.4.0` / `v0.4.0-rc.1` across `package.json`, `Cargo.toml`, `tauri.conf.json`, and `branding.ts` (enforced by automated test).
+- Replaced plain paragraph `<textarea>` editing with genuine **ProseMirror** structured rich-text XML editor (`prosemirrorXml.ts`, `ProseMirrorParaEditor.tsx`) supporting `<b>`, `<i>`, `<u>`, `<sup>`, `<sub>`, `<term>`, `<xref>`, alignment, symbols, undo/redo, and Excel/TSV paste with lossless mixed-content XML round-trip.
+- Integrated bundled offline **PDF.js** canvas viewer (`PdfJsViewer.tsx`, local `pdf.worker.min.mjs`) into Exact PDF Preview with page thumbnails, Scroll/Single/Facing views, zoom, navigation, caching, and cancel controls (zero reliance on browser PDF plugins; WebView2-safe).
+- Added 8-metric **Publication Release Checklist** distinguishing Draft Export from Approved Release (`PublishingView.tsx`).
+- Added local `.xsd`/`.dtd`/`.rng` file import into Schema Profile Manager (`AdminView.tsx`).
+- Enabled `'FAST'` lossless PNG compression in `pdf.addImage(...)` to significantly reduce embedded PDF image sizes.
+- Captured live Chrome verification screenshots (`qa/screenshots/v040-*.png`).
+
 ## 0.3.0-beta.2 — 2026-12-24 (Phase 3)
 
 - Verified real Windows x64 Tauri 2 build (GitHub Actions run `51618468807`): `ITL XML Studio_0.1.0_x64_en-US.msi` (5.2 MB) and `ITL XML Studio_0.1.0_x64-setup.exe` (4.2 MB).

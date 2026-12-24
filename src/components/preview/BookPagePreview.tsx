@@ -6,9 +6,10 @@ import { generatePdfPublication } from '@/core/publishing/publishingEngine';
 import { findChildElements, findFirstChild, getAttr, getTextContent, parseXmlLossless, XmlElementNode } from '@/core/xml/ast';
 import { CompiledNode } from '@/types/domain';
 import { cn } from '@/components/common/ui';
+import { PdfJsViewer } from './PdfJsViewer';
 
 // Module-level preview cache keyed by (bookId + manifest rev IDs + stylesheet rev + language + scope)
-const pdfPreviewCache = new Map<string, { url: string; pageCount: number; sizeBytes: number }>();
+const pdfPreviewCache = new Map<string, { url: string; bytes: Uint8Array; pageCount: number; sizeBytes: number }>();
 
 export function BookPagePreview() {
   const store = useStudioStore();
@@ -16,6 +17,7 @@ export function BookPagePreview() {
   const [previewMode, setPreviewMode] = useState<'exact-pdf' | 'draft-layout'>('exact-pdf');
   const [scope, setScope] = useState<'book' | 'active-chapter'>('book');
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
   const [pdfMeta, setPdfMeta] = useState<{ pageCount: number; sizeBytes: number; cached: boolean } | null>(null);
   const [rendering, setRendering] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
@@ -63,6 +65,7 @@ export function BookPagePreview() {
     if (nonce === 0 && pdfPreviewCache.has(cacheKey)) {
       const hit = pdfPreviewCache.get(cacheKey)!;
       setPdfUrl(hit.url);
+      setPdfBytes(hit.bytes);
       setPdfMeta({ pageCount: hit.pageCount, sizeBytes: hit.sizeBytes, cached: true });
       setRenderError(null);
       return;
@@ -81,12 +84,15 @@ export function BookPagePreview() {
         });
         if (cancelRef.current) return;
         const url = URL.createObjectURL(res.blob);
+        const bytes = new Uint8Array(await res.blob.arrayBuffer());
         pdfPreviewCache.set(cacheKey, {
           url,
+          bytes,
           pageCount: res.pageCount ?? 1,
           sizeBytes: res.sizeBytes,
         });
         setPdfUrl(url);
+        setPdfBytes(bytes);
         setPdfMeta({ pageCount: res.pageCount ?? 1, sizeBytes: res.sizeBytes, cached: false });
       } catch (err) {
         if (!cancelRef.current) {
@@ -325,10 +331,10 @@ export function BookPagePreview() {
           )}
           {renderError ? (
             <div className="p-6 text-xs text-red-700">Failed to render exact PDF: {renderError}</div>
-          ) : pdfUrl ? (
-            <iframe title="Exact PDF Print Preview" src={pdfUrl} className="w-full h-full border-0 bg-slate-700" />
+          ) : pdfBytes ? (
+            <PdfJsViewer pdfBytes={pdfBytes} />
           ) : (
-            <div className="p-8 text-xs text-slate-500 text-center">Preparing exact PDF preview…</div>
+            <div className="p-8 text-xs text-slate-500 text-center">Preparing exact offline PDF preview…</div>
           )}
         </div>
       ) : (

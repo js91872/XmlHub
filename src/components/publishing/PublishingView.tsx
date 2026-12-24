@@ -29,6 +29,7 @@ export function PublishingView() {
   const [allowMissingAssets, setAllowMissingAssets] = useState(false);
   const [embedAssetsInXml, setEmbedAssetsInXml] = useState(true);
   const [targetDpi, setTargetDpi] = useState(300);
+  const [releaseMode, setReleaseMode] = useState<'draft' | 'approved_release'>('draft');
   const [busy, setBusy] = useState(false);
 
   const book = store.books.find((b) => b.id === bookId) ?? store.books[0];
@@ -69,6 +70,17 @@ export function PublishingView() {
         `Publishing blocked: ${compiled.report.missingAssets} missing illustration(s). Enable draft override to export anyway.`,
       );
       return;
+    }
+    if (releaseMode === 'approved_release') {
+      const schemaErrors = errors.filter((e) => e.source === 'xml' || e.source === 'schema').length;
+      const unapprovedCount = compiled.diagnostics.filter((d) => d.ruleId === 'CMP-UNAPPROVED').length;
+      if (schemaErrors > 0 || compiled.report.missingAssets > 0 || unapprovedCount > 0) {
+        store.pushToast(
+          'error',
+          `Approved Release blocked by checklist: ${schemaErrors} schema error(s), ${compiled.report.missingAssets} missing asset(s), ${unapprovedCount} unapproved component(s). Switch to Draft Export to preview.`,
+        );
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -235,8 +247,47 @@ export function PublishingView() {
             <input type="checkbox" checked={allowMissingAssets} onChange={(e) => setAllowMissingAssets(e.target.checked)} />
             Allow missing illustrations (draft override)
           </label>
+          <div className="flex items-center gap-2 ml-auto">
+            <span className="font-medium">Mode:</span>
+            <select
+              value={releaseMode}
+              onChange={(e) => setReleaseMode(e.target.value as 'draft' | 'approved_release')}
+              className="px-2 py-0.5 border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-950 font-medium"
+            >
+              <option value="draft">Draft Export (Advisory)</option>
+              <option value="approved_release">Approved Release (Strict Checklist)</option>
+            </select>
+          </div>
         </div>
       </div>
+
+      {/* Mandatory Release Checklist */}
+      {compiled && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-[11px]">
+          {[
+            { label: 'Chapters', val: compiled.report.totalChapters, ok: compiled.report.totalChapters > 0 },
+            { label: 'Sections', val: compiled.report.totalSections, ok: true },
+            { label: 'Figures', val: compiled.report.totalIllustrations, ok: true },
+            { label: 'Tables', val: compiled.report.totalTables, ok: true },
+            { label: 'Missing Assets', val: compiled.report.missingAssets, ok: compiled.report.missingAssets === 0 },
+            { label: 'Missing Refs', val: compiled.report.missingReferences, ok: compiled.report.missingReferences === 0 },
+            { label: 'Schema Errors', val: errors.filter((e) => e.source === 'xml' || e.source === 'schema').length, ok: errors.filter((e) => e.source === 'xml' || e.source === 'schema').length === 0 },
+            { label: 'Warnings', val: warnings.length, ok: warnings.length === 0 },
+          ].map((chk) => (
+            <div
+              key={chk.label}
+              className={`px-2.5 py-1.5 rounded border flex flex-col ${
+                chk.ok
+                  ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-red-50/70 dark:bg-red-950/25 border-red-300 dark:border-red-800 text-red-900 dark:text-red-200'
+              }`}
+            >
+              <span className="text-[9.5px] uppercase tracking-wider opacity-80">{chk.label}</span>
+              <span className="text-sm font-bold font-mono">{chk.val}</span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Pre-flight Diagnostics */}
       <div className="bg-white dark:bg-navy-900 border border-steel-200 dark:border-navy-800 rounded">

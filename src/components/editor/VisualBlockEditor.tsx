@@ -30,6 +30,7 @@ import { generateUuid, SequenceAllocator } from '@/core/id/identity';
 import { useStudioStore } from '@/store/useStudioStore';
 import { SafetyLevel } from '@/types/domain';
 import { cn, SafetyLevelBadge } from '@/components/common/ui';
+import { ProseMirrorParaEditor } from './ProseMirrorParaEditor';
 
 function setTextChild(el: XmlElementNode, text: string) {
   el.children = [{ kind: 'text', value: text }];
@@ -160,20 +161,18 @@ export function VisualBlockEditor({
     setInsertAtIdx(null);
   };
 
-  const handlePasteTable = (e: React.ClipboardEvent<HTMLTextAreaElement>, atArrayIdx: number) => {
-    const text = e.clipboardData?.getData('text/plain') ?? '';
-    if (!text.includes('\t') || !text.includes('\n')) return;
+  const handlePasteTableText = (text: string, atArrayIdx: number): boolean => {
+    if (!text.includes('\t') || !text.includes('\n')) return false;
     const rows = text
       .trim()
       .split(/\r?\n/)
       .map((line) => line.split('\t').map((c) => c.trim()))
       .filter((r) => r.length >= 2);
-    if (rows.length < 2) return;
-    e.preventDefault();
+    if (rows.length < 2) return false;
     const alloc = new SequenceAllocator(sequences);
     const code = alloc.next('TBL');
-    const [head, ...body] = rows;
     const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const [head, ...body] = rows;
     const tblXml = `<table id="${generateUuid()}" code="${code}" repeat-header="true"><caption>Pasted Table</caption><thead><row>${head
       .map((c) => `<cell>${esc(c)}</cell>`)
       .join('')}</row></thead><tbody>${body
@@ -184,7 +183,9 @@ export function VisualBlockEditor({
       mutateDoc((r) => {
         r.children.splice(atArrayIdx + 1, 0, parsedTbl.doc!.root!);
       }, 'Pasted Excel/TSV table');
+      return true;
     }
+    return false;
   };
 
   const renderBlock = (el: XmlElementNode, childIdx: number, orderPos: number) => {
@@ -198,42 +199,21 @@ export function VisualBlockEditor({
     );
 
     if (el.name === 'para') {
-      const insertInlineSymbol = (sym: string) => {
-        mutateDoc((r) => {
-          const target = r.children[childIdx];
-          if (target?.kind === 'element') {
-            setTextChild(target, `${getTextContent(target)}${sym}`);
-          }
-        }, `Inserted symbol ${sym}`);
-      };
       return (
         <div key={childIdx} className="group relative border border-transparent hover:border-steel-300 dark:hover:border-navy-600 rounded p-1.5 -mx-1.5 transition-colors">
           {controls}
-          <div className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex flex-wrap items-center gap-1 mb-1 text-[10px] text-slate-500">
-            {['°', '±', '×', '÷', '≤', '≥', 'µ', 'Ω', 'Nm', '→'].map((sym) => (
-              <button
-                key={sym}
-                type="button"
-                onClick={() => insertInlineSymbol(sym)}
-                className="px-1.5 py-0.2 border border-steel-200 dark:border-navy-700 rounded hover:bg-steel-100 dark:hover:bg-navy-800 font-mono"
-                title={`Insert ${sym}`}
-              >
-                {sym}
-              </button>
-            ))}
-          </div>
-          <textarea
-            value={getTextContent(el)}
-            rows={Math.max(2, Math.ceil(getTextContent(el).length / 88))}
-            onPaste={(e) => handlePasteTable(e, childIdx)}
-            onChange={(e) => {
-              const v = e.target.value;
+          <ProseMirrorParaEditor
+            element={el}
+            onPasteTable={(plain) => handlePasteTableText(plain, childIdx)}
+            onCommit={(children, align) => {
               mutateDoc((r) => {
                 const target = r.children[childIdx];
-                if (target?.kind === 'element') setTextChild(target, v);
+                if (target?.kind === 'element') {
+                  target.children = children;
+                  if (align) setAttr(target, 'align', align);
+                }
               });
             }}
-            className="w-full bg-transparent text-[13px] leading-relaxed text-slate-800 dark:text-slate-100 outline-none resize-y"
           />
           {activeBook && getTextContent(el).includes('{{') && (
             <div className="text-[10px] text-steel-600 dark:text-steel-400 mt-0.5">

@@ -22,7 +22,7 @@ export interface BrandingConfig {
 export const DEFAULT_BRANDING: BrandingConfig = {
   appName: 'ITL XML STUDIO',
   subtitle: 'Structured Technical Authoring & Publishing System',
-  version: '0.3.0-beta.2',
+  version: '0.4.0-rc.1',
   buildChannel: 'Standalone Desktop / Offline-First Edition',
   initiativeTitle: 'Concept & Development Initiative by',
   initiativeBy: 'Jaspal Singh',

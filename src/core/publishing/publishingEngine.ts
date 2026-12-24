@@ -1402,7 +1402,7 @@ export async function generatePdfPublication(
           ensureSpace(drawH + 12);
           const drawX =
             align === 'left' ? mL : align === 'right' ? mL + usableW - drawW : mL + (usableW - drawW) / 2;
-          pdf.addImage(raster.bytes, raster.format, drawX, y, drawW, drawH);
+          pdf.addImage(raster.bytes, raster.format, drawX, y, drawW, drawH, undefined, 'FAST');
           embeddedImagesCount += 1;
           y += drawH + 4;
         } else {
