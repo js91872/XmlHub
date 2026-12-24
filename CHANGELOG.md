@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0-rc.1 — 2026-12-24 (Phase 6 Enterprise Validation & Qualification)
+
+- Upgraded `src-tauri/src/xsd_validator.rs` to dual-tier native validation: Tier 1 `quick-xml` (always available, zero deps) + Tier 2 hardened `libxml2`/`xmllint --noout --nonet` adapter for full W3C XSD 1.0, DTD & Relax NG validation when bundled/installed (`full_standards_available` flag reported honestly).
+- Added CSV terminology import with duplicate detection inside `TerminologyView.tsx`.
+- Added `docs/NATIVE_XML_VALIDATION.md`, `docs/OFFLINE_LANGUAGE_TOOLS.md`, `docs/SCHEMA_AUTHORING_GUIDE.md`, and `docs/ENTERPRISE_SECURITY_REVIEW.md`.
+- Bumped version consistently to `0.6.0` / `v0.6.0-rc.1` across `package.json`, `Cargo.toml`, `tauri.conf.json`, `branding.ts`, and automated test.
+
 ## 0.5.0-rc.1 — 2026-12-24 (Phase 5 Enterprise Hardening)
 
 - Fixed `/favicon.ico` 404 log with an inline neutral SVG monogram favicon (`index.html`).

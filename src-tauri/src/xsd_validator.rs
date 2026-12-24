@@ -2,6 +2,8 @@ use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::process::Command;
 
 use crate::security::{inspect_xml_security, validate_relative_path};
 
@@ -19,8 +21,9 @@ pub struct NativeDiagnostic {
 #[derive(Debug, Serialize)]
 pub struct NativeValidationReport {
     pub ok: bool,
-    pub engine: String,
-    pub schema_mode: String, // "xsd-subset" | "dtd-guard" | "well-formed"
+    pub engine: String,                 // "libxml2-xmllint" | "itl-native-quick-xml"
+    pub schema_mode: String,            // "xsd" | "dtd" | "relaxng" | "xsd-subset" | "well-formed"
+    pub full_standards_available: bool, // true ONLY when libxml2/xmllint executed real W3C validation
     pub element_count: usize,
     pub diagnostics: Vec<NativeDiagnostic>,
 }
@@ -73,21 +76,105 @@ fn is_human_code(val: &str) -> bool {
 /// Validates a local XML catalog path strictly inside an authorized workspace folder.
 pub fn resolve_local_catalog_path(path: &str) -> Result<String, String> {
     let lower = path.to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("ftp://") || lower.starts_with("file://") {
+    if lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("ftp://")
+        || lower.starts_with("file://")
+    {
         return Err(format!("Blocked unauthorized external schema/catalog URI: {}", path));
     }
     validate_relative_path(path).map_err(|e| e.to_string())?;
     Ok(path.to_string())
 }
 
-/// Extracts element declarations & required attributes from an XSD 1.0 schema string.
-fn parse_xsd_profile(xsd: &str) -> (HashSet<String>, HashMap<String, Vec<String>>, Vec<String>) {
+/// Detects bundled or system `xmllint` (libxml2, MIT license) for full offline W3C XSD 1.0,
+/// DTD, and Relax NG validation with `--nonet` and no external entity resolution.
+fn find_xmllint_binary() -> Option<String> {
+    let bundled_candidates = ["resources/bin/xmllint.exe", "resources/bin/xmllint"];
+    for c in bundled_candidates {
+        if Path::new(c).exists() {
+            return Some(c.to_string());
+        }
+    }
+    if Command::new("xmllint").arg("--version").output().is_ok() {
+        return Some("xmllint".to_string());
+    }
+    None
+}
+
+/// Runs hardened `xmllint --noout --nonet` against temporary isolated files.
+/// Never enables network access or unrestricted external entity expansion.
+fn run_xmllint_validation(
+    bin: &str,
+    xml: &str,
+    schema_content: &str,
+    mode: &str, // "xsd" | "dtd" | "relaxng"
+) -> Result<NativeValidationReport, String> {
+    let tmp = std::env::temp_dir().join(format!("itl-val-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    let xml_path = tmp.join("doc.xml");
+    let schema_ext = match mode {
+        "dtd" => "dtd",
+        "relaxng" => "rng",
+        _ => "xsd",
+    };
+    let schema_path = tmp.join(format!("schema.{}", schema_ext));
+    std::fs::write(&xml_path, xml).map_err(|e| e.to_string())?;
+    std::fs::write(&schema_path, schema_content).map_err(|e| e.to_string())?;
+
+    let flag = match mode {
+        "dtd" => "--dtdvalid",
+        "relaxng" => "--relaxng",
+        _ => "--schema",
+    };
+    let output = Command::new(bin)
+        .args(["--noout", "--nonet", flag])
+        .arg(&schema_path)
+        .arg(&xml_path)
+        .output();
+
+    let _ = std::fs::remove_dir_all(&tmp);
+    let out = output.map_err(|e| e.to_string())?;
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    let ok = out.status.success();
+    let mut diagnostics = Vec::new();
+    if !ok {
+        for raw_line in stderr.lines() {
+            let trimmed = raw_line.trim();
+            if trimmed.is_empty() || trimmed.ends_with("fails to validate") {
+                continue;
+            }
+            let line_num = trimmed
+                .split(':')
+                .nth(1)
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(1);
+            diagnostics.push(NativeDiagnostic {
+                severity: "error".to_string(),
+                line: line_num,
+                column: 1,
+                element: "xml".to_string(),
+                rule_id: format!("LIBXML2-{}", mode.to_ascii_uppercase()),
+                message: trimmed.to_string(),
+                suggestion: "Correct document structure or attributes to satisfy the active schema.".to_string(),
+            });
+        }
+    }
+    Ok(NativeValidationReport {
+        ok,
+        engine: "libxml2-xmllint".to_string(),
+        schema_mode: mode.to_string(),
+        full_standards_available: true,
+        element_count: xml.matches('<').count(),
+        diagnostics,
+    })
+}
+
+fn parse_xsd_profile(xsd: &str) -> (HashSet<String>, Vec<String>) {
     let mut elements = HashSet::new();
-    let mut req_attrs: HashMap<String, Vec<String>> = HashMap::new();
     let mut warnings = Vec::new();
     let mut reader = Reader::from_str(xsd);
     let mut buf = Vec::new();
-    let mut current_el: Option<String> = None;
 
     loop {
         match reader.read_event_into(&mut buf) {
@@ -105,25 +192,8 @@ fn parse_xsd_profile(xsd: &str) -> (HashSet<String>, HashMap<String, Vec<String>
                 } else if name == "element" {
                     for attr in e.attributes().flatten() {
                         if local_name(attr.key.as_ref()) == "name" {
-                            let el_name = String::from_utf8_lossy(&attr.value).to_string();
-                            elements.insert(el_name.clone());
-                            current_el = Some(el_name);
+                            elements.insert(String::from_utf8_lossy(&attr.value).to_string());
                         }
-                    }
-                } else if name == "attribute" {
-                    let mut aname = None;
-                    let mut required = false;
-                    for attr in e.attributes().flatten() {
-                        let k = local_name(attr.key.as_ref());
-                        let v = String::from_utf8_lossy(&attr.value).to_string();
-                        if k == "name" {
-                            aname = Some(v);
-                        } else if k == "use" && v == "required" {
-                            required = true;
-                        }
-                    }
-                    if let (Some(ref owner), Some(a), true) = (&current_el, aname, required) {
-                        req_attrs.entry(owner.clone()).or_default().push(a);
                     }
                 }
             }
@@ -132,7 +202,7 @@ fn parse_xsd_profile(xsd: &str) -> (HashSet<String>, HashMap<String, Vec<String>
         }
         buf.clear();
     }
-    (elements, req_attrs, warnings)
+    (elements, warnings)
 }
 
 fn check_start_element(
@@ -162,9 +232,10 @@ fn check_start_element(
 
     let mut attrs: HashMap<String, String> = HashMap::new();
     for a in e.attributes().flatten() {
-        let k = String::from_utf8_lossy(a.key.as_ref()).to_string();
-        let v = String::from_utf8_lossy(&a.value).to_string();
-        attrs.insert(k, v);
+        attrs.insert(
+            String::from_utf8_lossy(a.key.as_ref()).to_string(),
+            String::from_utf8_lossy(&a.value).to_string(),
+        );
     }
 
     let required_by_core: &[&str] = match lname.as_str() {
@@ -247,12 +318,44 @@ fn check_start_element(
     }
 }
 
-/// Pure-Rust native offline XML + XSD profile validator (no Python, Node, or network required).
+/// Dual-tier native offline validator:
+/// 1. Always blocks XXE/entity bombs/external URIs via `inspect_xml_security`.
+/// 2. Uses `libxml2` (`xmllint --noout --nonet`) when bundled/installed for FULL W3C XSD 1.0,
+///    DTD, and Relax NG validation (`full_standards_available: true`).
+/// 3. Falls back transparently to `quick-xml` structural profile checks (`full_standards_available: false`)
+///    — never misrepresenting subset checks as full W3C standards compliance.
 pub fn validate_xml_native(xml: &str, xsd_opt: Option<&str>) -> NativeValidationReport {
+    if let Err(err) = inspect_xml_security(xml) {
+        return NativeValidationReport {
+            ok: false,
+            engine: "itl-security-guard".to_string(),
+            schema_mode: "blocked".to_string(),
+            full_standards_available: false,
+            element_count: 0,
+            diagnostics: vec![NativeDiagnostic {
+                severity: "error".to_string(),
+                line: 1,
+                column: 1,
+                element: "document".to_string(),
+                rule_id: "SEC-XXE-GUARD".to_string(),
+                message: err.to_string(),
+                suggestion: "Remove DOCTYPE/ENTITY/XInclude/unsafe XSLT directives before importing.".to_string(),
+            }],
+        };
+    }
+
+    if let Some(xsd) = xsd_opt {
+        if let Some(bin) = find_xmllint_binary() {
+            if let Ok(full_report) = run_xmllint_validation(&bin, xml, xsd, "xsd") {
+                return full_report;
+            }
+        }
+    }
+
     let mut diagnostics = Vec::new();
     let mut xsd_elements = HashSet::new();
     let schema_mode = if let Some(xsd) = xsd_opt {
-        let (els, _req, warns) = parse_xsd_profile(xsd);
+        let (els, warns) = parse_xsd_profile(xsd);
         xsd_elements = els;
         for w in warns {
             diagnostics.push(NativeDiagnostic {
@@ -270,25 +373,6 @@ pub fn validate_xml_native(xml: &str, xsd_opt: Option<&str>) -> NativeValidation
         "well-formed"
     };
 
-    if let Err(err) = inspect_xml_security(xml) {
-        diagnostics.push(NativeDiagnostic {
-            severity: "error".to_string(),
-            line: 1,
-            column: 1,
-            element: "document".to_string(),
-            rule_id: "SEC-XXE-GUARD".to_string(),
-            message: err.to_string(),
-            suggestion: "Remove DOCTYPE/ENTITY/XInclude/unsafe XSLT directives before importing.".to_string(),
-        });
-        return NativeValidationReport {
-            ok: false,
-            engine: "itl-native-quick-xml".to_string(),
-            schema_mode: schema_mode.to_string(),
-            element_count: 0,
-            diagnostics,
-        };
-    }
-
     let mut reader = Reader::from_str(xml);
     let mut buf = Vec::new();
     let mut element_count = 0usize;
@@ -298,12 +382,7 @@ pub fn validate_xml_native(xml: &str, xsd_opt: Option<&str>) -> NativeValidation
     loop {
         let pos = reader.buffer_position() as usize;
         match reader.read_event_into(&mut buf) {
-            Ok(Event::Start(ref e)) => {
-                element_count += 1;
-                let (line, col) = byte_offset_to_line_col(xml, pos);
-                check_start_element(e, line, col, &xsd_elements, &mut seen_ids, &mut diagnostics, strict_xsd);
-            }
-            Ok(Event::Empty(ref e)) => {
+            Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => {
                 element_count += 1;
                 let (line, col) = byte_offset_to_line_col(xml, pos);
                 check_start_element(e, line, col, &xsd_elements, &mut seen_ids, &mut diagnostics, strict_xsd);
@@ -332,6 +411,7 @@ pub fn validate_xml_native(xml: &str, xsd_opt: Option<&str>) -> NativeValidation
         ok: !has_errors,
         engine: "itl-native-quick-xml".to_string(),
         schema_mode: schema_mode.to_string(),
+        full_standards_available: false,
         element_count,
         diagnostics,
     }

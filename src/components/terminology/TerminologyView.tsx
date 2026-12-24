@@ -58,9 +58,48 @@ export function TerminologyView() {
           <h1 className="text-base font-semibold text-navy-900 dark:text-white">Terminology Manager &amp; ISO Audit</h1>
           <p className="text-xs text-slate-500">Centralized preferred terms, prohibited alternatives, and multilingual equivalents enforced by the Quality Inspector. Do not fabricate ISO definitions.</p>
         </div>
-        <button type="button" onClick={exportCsv} className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-900">
-          <Download className="w-3.5 h-3.5" /> Export CSV
-        </button>
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-900 cursor-pointer hover:bg-steel-50 dark:hover:bg-navy-800">
+            Import CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={async (ev) => {
+                const file = ev.target.files?.[0];
+                if (!file) return;
+                const text = await file.text();
+                const lines = text.trim().split(/\r?\n/).slice(1);
+                let added = 0;
+                for (const line of lines) {
+                  const cols = line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+                  if (!cols[0]) continue;
+                  const termName = cols[1] || cols[0];
+                  if (store.terminology.some((t) => t.preferredTerm.toLowerCase() === termName.toLowerCase())) continue;
+                  store.addTerminologyEntry({
+                    preferredTerm: termName,
+                    abbreviation: cols[2] ?? '',
+                    category: cols[3] ?? 'Imported',
+                    prohibitedTerms: (cols[4] ?? '').split(';').map((s) => s.trim()).filter(Boolean),
+                    definition: cols[5] ?? 'Imported from CSV.',
+                    synonyms: [],
+                    source: file.name,
+                    standardRef: 'Verify authorized standard',
+                    language: 'en',
+                    translations: {},
+                    status: 'draft',
+                  });
+                  added += 1;
+                }
+                store.pushToast('success', `Imported ${added} terminology entry/entries from ${file.name}.`);
+                ev.target.value = '';
+              }}
+            />
+          </label>
+          <button type="button" onClick={exportCsv} className="flex items-center gap-1.5 px-3 py-1.5 text-xs border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-900">
+            <Download className="w-3.5 h-3.5" /> Export CSV
+          </button>
+        </div>
       </div>
 
       <form onSubmit={handleAdd} className="p-3 bg-white dark:bg-navy-900 border border-steel-200 dark:border-navy-800 rounded grid grid-cols-1 md:grid-cols-6 gap-2 text-xs">

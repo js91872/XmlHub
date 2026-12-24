@@ -9,3 +9,4 @@ src-tauri/gen/
 *.itlworkspace
 qa/windows-artifact-check/
 qa/windows-v040-check/
+qa/ci-hashes/
