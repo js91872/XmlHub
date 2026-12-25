@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { FileText, FileType, FileCode2, Archive, Globe, AlertTriangle, CheckCircle2, Layers } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { FileText, FileType, FileCode2, Archive, Globe, AlertTriangle, CheckCircle2, Layers, ShieldCheck } from 'lucide-react';
 import { useStudioStore } from '@/store/useStudioStore';
 import { compileBook } from '@/core/compiler/compiler';
 import {
@@ -10,6 +10,12 @@ import {
   generatePdfPublication,
   triggerDownload,
 } from '@/core/publishing/publishingEngine';
+import {
+  getNativeValidatorStatus,
+  isTauriRuntime,
+  validateXmlNative,
+  ValidatorStatusDto,
+} from '@/core/xml/nativeValidator';
 import { formatBytes, formatShortDate } from '@/components/common/ui';
 
 type ExportFmt = 'pdf' | 'docx' | 'xml-consolidated' | 'xml-modular' | 'html';
@@ -31,6 +37,11 @@ export function PublishingView() {
   const [targetDpi, setTargetDpi] = useState(300);
   const [releaseMode, setReleaseMode] = useState<'draft' | 'approved_release'>('draft');
   const [busy, setBusy] = useState(false);
+  const [validatorStatus, setValidatorStatus] = useState<ValidatorStatusDto | null>(null);
+
+  useEffect(() => {
+    void getNativeValidatorStatus().then(setValidatorStatus);
+  }, []);
 
   const book = store.books.find((b) => b.id === bookId) ?? store.books[0];
   const sheet = book
@@ -79,6 +90,36 @@ export function PublishingView() {
           'error',
           `Approved Release blocked by checklist: ${schemaErrors} schema error(s), ${compiled.report.missingAssets} missing asset(s), ${unapprovedCount} unapproved component(s). Switch to Draft Export to preview.`,
         );
+        return;
+      }
+      // Execute strict native validation against the actual consolidated XML before approving release
+      const consolidated = generateConsolidatedXml(compiled, {
+        assets: store.assets,
+        terminology: store.terminology,
+        allowMissingAssets,
+        embedAssetsInXml,
+        targetDpi,
+      });
+      const xmlText =
+        typeof consolidated.blob.text === 'function'
+          ? await consolidated.blob.text()
+          : await new Promise<string>((resolve, reject) => {
+              const r = new FileReader();
+              r.onload = () => resolve(String(r.result ?? ''));
+              r.onerror = () => reject(r.error ?? new Error('Failed to read XML blob'));
+              r.readAsText(consolidated.blob);
+            });
+      const nativeRes = await validateXmlNative(xmlText, { schemaMode: 'xsd' });
+      if (isTauriRuntime() && !nativeRes.full_standards_available) {
+        store.pushToast(
+          'error',
+          'Approved Release blocked: full standards validation engine (bundled libxml2/xmllint) is unavailable. Switch to Draft Export for preview.',
+        );
+        return;
+      }
+      if (!nativeRes.ok) {
+        const firstErr = nativeRes.diagnostics.find((d) => d.severity === 'error')?.message ?? 'Schema validation failed.';
+        store.pushToast('error', `Approved Release blocked by ${nativeRes.engine}: ${firstErr}`);
         return;
       }
     }
@@ -151,8 +192,10 @@ export function PublishingView() {
           <select value={language} onChange={(e) => setLanguage(e.target.value)} className="w-full mt-1 px-2.5 py-1.5 border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-950">
             <option value="en">English (en)</option>
             <option value="de">German (de)</option>
-            <option value="hi">Hindi (hi)</option>
             <option value="fr">French (fr)</option>
+            <option value="hi">Hindi (hi) — PDF font limited</option>
+            <option value="pa">Punjabi (pa) — PDF font limited</option>
+            <option value="ar">Arabic (ar) — RTL PDF limited</option>
           </select>
         </label>
         <label className="block">
@@ -248,6 +291,25 @@ export function PublishingView() {
             Allow missing illustrations (draft override)
           </label>
           <div className="flex items-center gap-2 ml-auto">
+            {validatorStatus && (
+              <span
+                className={
+                  validatorStatus.full_standards_available
+                    ? 'flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-900 dark:text-emerald-200 font-medium'
+                    : 'flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 font-medium'
+                }
+                title={
+                  validatorStatus.full_standards_available
+                    ? 'Bundled libxml2/xmllint W3C XSD 1.0/DTD/Relax NG engine ready'
+                    : 'Full W3C standards validator unavailable in this runtime; Approved Release in desktop mode requires bundled libxml2.'
+                }
+              >
+                <ShieldCheck className="w-3 h-3" />
+                {validatorStatus.full_standards_available
+                  ? 'Validator: libxml2 (Full W3C)'
+                  : `Validator: ${validatorStatus.engine} (Subset)`}
+              </span>
+            )}
             <span className="font-medium">Mode:</span>
             <select
               value={releaseMode}

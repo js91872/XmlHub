@@ -1,6 +1,6 @@
 [package]
 name = "itl-xml-studio"
-version = "0.6.0"
+version = "0.7.0"
 description = "ITL XML Studio — Structured Technical Authoring & Publishing System"
 authors = ["Jaspal Singh <international-business>"]
 edition = "2021"
@@ -19,6 +19,4 @@ serde_json = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 quick-xml = "0.36"
 uuid = { version = "1", features = ["v4"] }
-sha2 = "0.10"
-hex = "0.4"
 thiserror = "1"

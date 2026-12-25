@@ -1,30 +1,55 @@
-# Feature Completion Matrix (Audit of v0.1.0-alpha.1 → Phase 2 Target)
+# Feature Completion Matrix — ITL XML Studio (`v0.7.0-rc.1`)
 
-Honest audit against the 41-section Master Development Prompt. A feature is marked **Complete** only when implemented end-to-end and verified with real outputs/tests.
+Honest audit against the original 41-section Master Development Prompt and Phases 2–7 requirements.
 
-| # | Area / Requirement | v0.1.0-alpha.1 Audit | Phase 2 Action / Target Status |
+Classifications used:
+- **Implemented and verified** — built end-to-end and verified via automated tests, real exported files, or headless Chrome inspection.
+- **Implemented but awaiting physical testing** — built and verified on Linux/CI; requires physical Windows 10/11 UAT.
+- **Partially implemented** — working core subset; specific limitations explicitly noted.
+- **Not implemented** — deferred beyond pilot scope.
+- **Blocked by external dependency** — awaiting optional external runtime/certificate.
+- **Blocked by authorized ITL production assets** — requires official ITL XML/DTD/logo/templates.
+
+| # | Specification Area | Classification | Evidence / Notes |
 |---|---|---|---|
-| 1 | Splash screen & branding (exact credits, no fabricated logo) | Implemented & unit tested | Visually verify at 1366×768 / 1920×1080 / 2560×1440 |
-| 2 | Application shell, themes, Ctrl+K palette, ribbon | Implemented; panels not drag-resizable | Add draggable panel splitters, right-click menus, persistent layout |
-| 3 | Immutable UUID v4 + `ITL-XX-000000` human code allocator | Implemented; workspace merge remapping missing | Add collision-safe workspace merge with code remapping + tests |
-| 4 | CCMS Content Library & 5 reuse modes | Implemented & unit tested | Add pre-edit Where-Used impact dialog + side-by-side Book Composer |
-| 5 | Complete-book reuse / clone / sub-book references | Clone implemented; sub-book ref unsupported | Add sub-book ref support & compilation report metrics |
-| 6 | Drag-and-drop authoring palette | Only chapter root reorder existed | Add full collapsible Component Palette with drag-drop into editor + nested reorder + keyboard alternatives |
-| 7 | Visual Author (WYSIWYM) editor | Basic inline editing; no rich paste/Word/Excel, no between-block insert, no image resize/align | Add between-block insert bar, Word/Excel table paste handler, image resize/align, rich inline tags, xref insert, `Ctrl+Z`/`Ctrl+Y` |
-| 8 | 4 synchronized editing modes | Visual/Tree/XML share XML; Preview matches compiled model (approx HTML, not PDF.js binary) | Add live XML↔Visual sync tests + real PDF iframe/object preview option & caching |
-| 9 | Illustration embedding in PDF & DOCX | **Release blocker**: rendered placeholder boxes! | Embed real PNG/JPEG/SVG (high-DPI rasterized SVG with callouts & aspect ratio) in PDF, DOCX, HTML, Modular ZIP, Consolidated pkg |
-| 10 | Missing asset blocking | Emitted warning/error but allowed export | Block final export on missing asset unless explicit draft override |
-| 11 | Complete-book compilation & report | Compiled nodes/TOC/manifest; no summary report counts | Add full `CompilationReport` (chapters, sections, blocks, figures, tables, reused, resolved/missing refs, excluded applicability) |
-| 12 | PDF publishing (`jsPDF` 2.5.2) | **Critical CVE** in jsPDF 2.5.2; no embedded images | Upgrade to `jspdf` 4.x + `jspdf-autotable` 5.x, embed real images, add PDF bookmarks/outline |
-| 13 | DOCX publishing (`docx` OOXML) | Valid `.docx`, no embedded images, no LibreOffice check | Embed real `ImageRun` PNG/JPEG/SVG-rasterized images; verify with LibreOffice & OOXML ZIP inspection |
-| 14 | Word `.docx` Import Wizard | Not implemented | Implement real `.docx` importer (`jszip` parsing `word/document.xml`, tables, lists, media, mapping UI, preview, report) |
-| 15 | XML schema validation | Custom TypeScript validator against `ITL_CORE_SCHEMA` (not full XSD 1.0 engine) | Keep honest labeling; improve line/col errors, add complex round-trip fixtures & adapter registry |
-| 16 | Native SQLite backend (`src-tauri/src/db.rs`) | Snapshot blob table only (`workspace_snapshots`) | Upgrade to normalized tables + transactional snapshot + FTS5 + `PRAGMA integrity_check` + Rust unit tests |
-| 17 | Windows Installer (MSI/NSIS) | CI failed on missing `src-tauri/icons/icon.ico` | Generate neutral placeholder `.ico`/`.png` icons, run `cargo test` & build MSI/NSIS in GitHub Actions |
-| 18 | Quality Inspector & Grammar | Rule-based ITL 5-C + terminology + units | Add LanguageTool local HTTP adapter stub (disabled by default, explicit opt-in) + inline report UI |
-| 19 | Multilingual & Translation tracking | Side-by-side + outdated flag implemented | Verify Unicode/RTL export and safety-critical untranslated warnings |
-| 20 | Demonstration Operator's Manual | 4 short demo chapters | Expand into full structured Operator's Manual (cover, copyright, foreword, TOC, intro, safety, controls, operation, maintenance, specs, troubleshooting, appendix, glossary) + second reusing book |
-| 21 | Performance Benchmarks (100/250/500/1000p) | Not executed | Add & run automated Node/Vitest benchmark script; record actual measured timings & memory |
-| 22 | Visual QA Screenshots & 27-step E2E | Not executed | Capture real Chrome screenshots at `1366×768`, `1920×1080`, `2560×1440` & run Playwright-style CDP E2E test |
-| 23 | Security audit | Not executed | Run `npm audit`, patch critical runtime vulns (`jspdf`), document remaining dev-only advisories |
-| 24 | ITL production DTD/XSD & brand logos | Blocked (not provided) | Remains clearly marked **Blocked by missing ITL production files** |
+| 1 | Software role & desktop target (Tauri 2 + React + TS + Rust) | Implemented but awaiting physical testing | Builds green on `windows-latest` CI (MSI + NSIS). Physical Windows PC install test pending (`UAT-01`/`UAT-02`). |
+| 2 | Plug-and-play authoring workflow | Implemented and verified | Home → New Book → Palette → Edit → Images → Table → Preview → Publish without writing XML tags. |
+| 3 | Branding, splash screen & attribution (no fabricated logo) | Implemented and verified | Exact credits (`Jaspal Singh`, `25971`, `International Business`), configurable in `src/core/branding.ts`. `authorizedLogoAssetPath: null`. |
+| 4 | Official ITL logo & corporate assets | Blocked by authorized ITL production assets | No logo fabricated; awaiting authorized corporate artwork. |
+| 5 | Technology stack (open-source, no paid APIs) | Implemented and verified | Tauri 2, React 18, Vite 5, ProseMirror, PDF.js, jsPDF 4.2.1, docx 8.5, JSZip, SQLite, quick-xml, bundled libxml2. |
+| 6 | Modular architecture (domain/services/UI separation) | Implemented and verified | Loosely coupled modules under `src/core/{xml,id,compiler,publishing,quality,import,backup,services,editor}`. |
+| 7 | Primary navigation & Home workspace | Implemented and verified | Compact/expanded nav, search, recent books, quick actions, light/dark themes, Ctrl+K command palette. |
+| 8 | Three-panel resizable authoring workspace | Implemented and verified | Draggable splitters, collapsible hierarchy/palette & inspector, persistent layout preferences, tabbed books. |
+| 9 | Compact 7-tab Ribbon toolbar | Implemented and verified | File, Home, Insert, Layout, Library, Review, Publish tabs. |
+| 10 | General usability (shortcuts, undo/redo, autosave, recovery) | Implemented and verified | Keyboard shortcuts, ProseMirror/XML history, recovery draft, right-click context menu, status bar, zoom. |
+| 11 | Visual WYSIWYM rich-text editing | Partially implemented | `<para>` uses full **ProseMirror** structured XML editor (`<b>`, `<i>`, `<u>`, `<sup>`, `<sub>`, `<term>`, `<xref>`, symbols, undo/redo, paste). Safety/list/procedure/table/figure blocks use structured form controls + text Find/Replace inside `VisualBlockEditor.tsx`. |
+| 12 | Four synchronized editing modes | Implemented and verified | Visual Author, Structured Tree, XML Source, and Exact PDF.js Preview share the authoritative XML model. |
+| 13 | Universal permanent UUID + human code (`ITL-XX-000000`) | Implemented and verified | Immutable UUID v4 + collision-safe allocator + separate placement IDs + workspace merge remapping. |
+| 14 | Flexible content hierarchy & drag-and-drop | Implemented and verified | Chapters, sections, subsections, groups, blocks, procedures, tables, figures, safety boxes. Palette drag-drop + click + invalid-nesting rejection (`canInsertChild`). |
+| 15 | CCMS Content Library & 5 reuse modes | Implemented and verified | Linked, revision-pinned, latest-approved, independent copy, template copy; tested across multi-book fixtures. |
+| 16 | Where Used, circular-ref & deletion protection | Implemented and verified | Direct/indirect dependency tracking, cycle blocking, approved-revision branching (`r1` protected when `r2` edited). |
+| 17 | Illustration Manager & real binary embedding | Implemented and verified | PNG/JPEG direct + SVG 300 DPI canvas rasterization embedded in PDF, DOCX (`word/media/*`), HTML, Modular ZIP & XML. Missing assets block final publish. |
+| 18 | Non-destructive vector callouts / rotation / crop editor | Partially implemented | SVG callouts preserved; resize % & alignment supported. Interactive GUI callout drawing/crop editor deferred. |
+| 19 | Table editor (rows/cols/merge/CSV/Excel paste) | Implemented and verified | Visual `+Row`/`−Row`/`+Col`/`Merge` (`colspan`), CSV file import, Excel/TSV paste-to-table, repeated headers in PDF/DOCX. |
+| 20 | Complete-book compiler & CompilationReport | Implemented and verified | Recursive resolution, auto-numbering, TOC, cross-refs, applicability filtering, asset checksums & report metrics. |
+| 21 | PDF publishing (`jsPDF 4.2.1` + `autotable 5.0.9`) | Implemented and verified | Verified 38-page synthetic manual (294.9 KB, 32 images, cover/copyright/foreword/TOC/glossary/bookmarks) and 103–1,003p benchmarks. |
+| 22 | Exact offline PDF preview (`PDF.js`) | Implemented and verified | Bundled local `pdf.worker.min.mjs` (zero CDN), thumbnails, Scroll/Single/Facing, Zoom/Fit, Cancel, revision cache. WebView2 physical test pending (`UAT-15`). |
+| 23 | Editable Microsoft Word (`.docx`) export | Implemented and verified | Verified via OOXML inspection (33 `word/media/*` images) & LibreOffice Writer conversion (39 A4 pages). MS Word check pending (`UAT-17`). |
+| 24 | Microsoft Word (`.docx`) Import Wizard | Implemented and verified | Real OOXML parser (`jszip`), heading/paragraph/list/table/image extraction, mapping preview, import report. |
+| 25 | Consolidated & Modular XML + Offline HTML5 export | Implemented and verified | Consolidated XML (38p manual & multilingual) passes strict `lxml`/`libxml2` XSD 1.0 validation. Fixed inline `<section>` export bug & duplicate `<title>` bug in Phase 7. |
+| 26 | Native offline XML validation (`libxml2`/`xmllint` + `quick-xml`) | Implemented but awaiting physical testing | Dual-tier Rust engine (`src-tauri/src/xsd_validator.rs`) supporting XSD 1.0, DTD, Relax NG, strict `resource_dir` resolution, timeout, RAII cleanup & XXE/schema security guards. CI bundles signed MSYS2 `xmllint.exe` + DLLs into `resources/bin/` and executes automated tests; physical Windows check pending (`UAT-05`, `UAT-14`). |
+| 27 | Frontend native validator integration & release gate | Implemented and verified | `src/core/xml/nativeValidator.ts` wired into `XmlSourceEditor.tsx` (click-to-line diagnostics) and `PublishingView.tsx` (Approved Release blocked on errors or missing bundled engine in desktop mode). |
+| 28 | Schema Profile Manager (`.xsd`/`.dtd`/`.rng` import) | Implemented and verified | Imports local schema resources offline in `AdminView.tsx`. |
+| 29 | Actual ITL production XML/DTD compatibility | Blocked by authorized ITL production assets | Provisional `ITL Core XML v0.1` only; awaiting real ITL XML/DTD samples. |
+| 30 | Stylesheet Studio | Implemented and verified | Page size/orientation/margins/colors/fonts/headers/footers/TOC/glossary/cover settings reflected in exports. |
+| 31 | Quality Inspector (ITL 5-C + terminology + units) | Implemented and verified | Rule-based 5-C scoring, duplicate words, prohibited terms, safety checks, CSV terminology import. |
+| 32 | Offline Grammar Checking (LanguageTool) | Blocked by external dependency | Adapter implemented (localhost-only, disabled by default) + reproducible optional installer `scripts/setup-languagetool-offline.ps1` (LGPL-2.1, Java 17+ required). Not bundled in core installer. |
+| 33 | Terminology Manager & CSV import | Implemented and verified | Preferred/prohibited terms, definitions, abbreviations, CSV import with duplicate detection. |
+| 34 | Multilingual & RTL support (`en`, `de`, `fr`, `hi`, `pa`, `ar`) | Partially implemented | XML, HTML5, and DOCX preserve all 6 scripts + RTL verbatim. **PDF (`jsPDF` built-in `helvetica`)** renders EN/DE/FR accurately; HI/PA/AR require embedded Unicode TTF fonts + RTL shaping. |
+| 35 | Review & Approval workflow | Implemented and verified | Draft → review → approved/released transitions, comments, revision history, safety-critical human approval flag. |
+| 36 | Product Applicability filtering | Implemented and verified | Model/market/series filters with excluded count in `CompilationReport`. |
+| 37 | Template Manager | Implemented and verified | Built-in operator/service/bulletin templates & reusable block templates. |
+| 38 | Native SQLite persistence & FTS5 (`src-tauri/src/db.rs`) | Implemented but awaiting physical testing | Strict no-fallback `TauriSqliteRepositoryAdapter`, normalized tables, FTS5, migrations, FK cascade, rollback atomicity & disk reopen Rust unit tests. Physical reboot test pending (`UAT-13`). |
+| 39 | Backup, Restore (`.itlworkspace`) & Collision-Safe Merge | Implemented and verified | SHA-256 verified backup/restore + UUID-preserving workspace merge. |
+| 40 | Onboarding Tutorial & User Documentation | Implemented and verified | 12-step guided tutorial, User Guide, Admin Guide, Build Guide, Security Review, SBOM, Pilot Checklist. |
+| 41 | Windows Code Signing & Multi-User Enterprise Server | Blocked by external dependency / Not implemented | Optional CI signing hook added (no embedded secrets); pilot installers remain **unsigned**. Multi-user PostgreSQL/API sync is future scope. |

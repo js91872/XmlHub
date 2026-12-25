@@ -50,6 +50,8 @@ import { formatApplicabilitySummary } from '@/core/compiler/applicability';
 import { StatusBadge, cn, EmptyState } from '@/components/common/ui';
 import { BLOCK_TEMPLATES } from '@/core/xml/templates';
 import { SequenceAllocator, generateUuid } from '@/core/id/identity';
+import { canInsertChild, ITL_CORE_SCHEMA } from '@/core/xml/schema';
+import { parseXmlLossless } from '@/core/xml/ast';
 
 function SortablePlacementRow({
   placement,
@@ -165,6 +167,16 @@ export function AuthorWorkspace({ onNewBook }: { onNewBook: () => void }) {
       .sort((a, b) => b.revisionNumber - a.revisionNumber)[0];
     const tpl = BLOCK_TEMPLATES.find((t) => t.id === templateId);
     if (!rev || !tpl) return;
+    const parsedRev = parseXmlLossless(rev.xmlPayload);
+    const parentTag = parsedRev.doc?.root?.name;
+    if (parentTag && !canInsertChild(parentTag, tpl.elementTag, ITL_CORE_SCHEMA)) {
+      const allowed = ITL_CORE_SCHEMA.allowedChildren[parentTag]?.join(', ') ?? 'none';
+      store.pushToast(
+        'warning',
+        `Invalid nesting rejected: <${tpl.elementTag}> is not permitted directly inside <${parentTag}>. Allowed: ${allowed}.`,
+      );
+      return;
+    }
     const alloc = new SequenceAllocator(store.sequences);
     const code = alloc.next(
       tpl.elementTag === 'safety' ? 'WRN' : tpl.elementTag === 'table' ? 'TBL' : tpl.elementTag === 'procedure' ? 'PRC' : tpl.elementTag === 'figure' ? 'FIG' : 'BLK',

@@ -174,7 +174,7 @@ export function generateConsolidatedXml(
     );
     lines.push(`${indent}  <title>${escapeXml(node.title)}</title>`);
     if (cleanBody.trim()) {
-      lines.push(`${indent}  ${cleanBody.replace(/^<title>[\s\S]*?<\/title>/, '').trim()}`);
+      lines.push(`${indent}  ${cleanBody.replace(/^\s*<title>[\s\S]*?<\/title>\s*/, '').trim()}`);
     }
     if (childBlocks) lines.push(childBlocks);
     lines.push(`${indent}</${tag}>`);
@@ -403,7 +403,9 @@ function renderElementToHtml(
       const cls = getAttr(el, 'layout') === 'two-column' ? 'two-col' : 'block-group';
       const title = findFirstChild(el, 'title');
       return `<div class="${cls}">${
-        title && el.name === 'block' ? `<h4>${escapeHtml(getTextContent(title))}</h4>` : ''
+        title && (el.name === 'block' || el.name === 'section')
+          ? `<${el.name === 'section' ? 'h3' : 'h4'}>${escapeHtml(getTextContent(title))}</${el.name === 'section' ? 'h3' : 'h4'}>`
+          : ''
       }${inner}</div>`;
     }
     default: {
@@ -442,7 +444,7 @@ export function generateHtmlPublication(
     const parsed = parseXmlLossless(node.xml);
     const bodyHtml = parsed.doc?.root
       ? findChildElements(parsed.doc.root)
-          .filter((c) => c.name !== 'title' && c.name !== 'section')
+          .filter((c) => c.name !== 'title')
           .map((c) => renderElementToHtml(c, assetMap, figureIndex, tableIndex))
           .join('\n')
       : '';
@@ -994,6 +996,22 @@ export async function generateDocxPublication(
         );
         break;
       }
+      case 'section': {
+        const sTitle = findFirstChild(el, 'title');
+        if (sTitle) {
+          children.push(
+            new Paragraph({
+              text: getTextContent(sTitle),
+              heading: HeadingLevel.HEADING_2,
+              spacing: { before: 200, after: 80 },
+            }),
+          );
+        }
+        findChildElements(el)
+          .filter((c) => c.name !== 'title')
+          .forEach(appendXmlElement);
+        break;
+      }
       case 'block':
       case 'group':
         findChildElements(el).forEach(appendXmlElement);
@@ -1023,7 +1041,7 @@ export async function generateDocxPublication(
     const parsed = parseXmlLossless(node.xml);
     if (parsed.doc?.root) {
       findChildElements(parsed.doc.root)
-        .filter((c) => c.name !== 'title' && c.name !== 'section')
+        .filter((c) => c.name !== 'title')
         .forEach(appendXmlElement);
     }
     node.children.forEach(appendCompiledNode);
@@ -1422,6 +1440,21 @@ export async function generatePdfPublication(
         y += 7;
         break;
       }
+      case 'section': {
+        const sTitle = findFirstChild(el, 'title');
+        if (sTitle) {
+          ensureSpace(16);
+          pdf.setFont('helvetica', 'bold');
+          pdf.setTextColor(22, 40, 68);
+          pdf.setFontSize(11.5);
+          pdf.text(getTextContent(sTitle), mL, y);
+          y += 6.5;
+        }
+        findChildElements(el)
+          .filter((c) => c.name !== 'title')
+          .forEach(renderPdfElement);
+        break;
+      }
       case 'block':
       case 'group':
         findChildElements(el).forEach(renderPdfElement);
@@ -1475,7 +1508,7 @@ export async function generatePdfPublication(
     const parsed = parseXmlLossless(node.xml);
     if (parsed.doc?.root) {
       findChildElements(parsed.doc.root)
-        .filter((c) => c.name !== 'title' && c.name !== 'section')
+        .filter((c) => c.name !== 'title')
         .forEach(renderPdfElement);
     }
     node.children.forEach(renderCompiledNode);

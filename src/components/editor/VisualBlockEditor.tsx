@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   FileCode2,
   Lock,
+  Search,
 } from 'lucide-react';
 import {
   findChildElements,
@@ -25,6 +26,7 @@ import {
   XmlElementNode,
   XmlNode,
 } from '@/core/xml/ast';
+import { canInsertChild, ITL_CORE_SCHEMA } from '@/core/xml/schema';
 import { BLOCK_TEMPLATES } from '@/core/xml/templates';
 import { generateUuid, SequenceAllocator } from '@/core/id/identity';
 import { useStudioStore } from '@/store/useStudioStore';
@@ -68,6 +70,11 @@ export function VisualBlockEditor({
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [insertAtIdx, setInsertAtIdx] = useState<number | null>(null);
+  const [showFind, setShowFind] = useState(false);
+  const [findTerm, setFindTerm] = useState('');
+  const [replaceTerm, setReplaceTerm] = useState('');
+  const [findMsg, setFindMsg] = useState('');
+  const [nestingError, setNestingError] = useState('');
 
   const parsed = useMemo(() => parseXmlLossless(xml), [xml]);
 
@@ -135,6 +142,12 @@ export function VisualBlockEditor({
   const insertBlockTemplate = (templateId: string, atArrayIdx?: number) => {
     const tpl = BLOCK_TEMPLATES.find((t) => t.id === templateId);
     if (!tpl) return;
+    if (!canInsertChild(root.name, tpl.elementTag, ITL_CORE_SCHEMA)) {
+      const allowed = ITL_CORE_SCHEMA.allowedChildren[root.name]?.join(', ') ?? 'none';
+      setNestingError(`Cannot insert <${tpl.elementTag}> directly inside <${root.name}>. Allowed: ${allowed}.`);
+      return;
+    }
+    setNestingError('');
     const alloc = new SequenceAllocator(sequences);
     const code = alloc.next(
       tpl.elementTag === 'safety'
@@ -816,8 +829,73 @@ export function VisualBlockEditor({
     );
   };
 
+  const replaceInTextNodes = (nodes: XmlNode[], needle: string, repl: string): number => {
+    let count = 0;
+    for (const n of nodes) {
+      if (n.kind === 'text' && n.value.includes(needle)) {
+        const parts = n.value.split(needle);
+        count += parts.length - 1;
+        n.value = parts.join(repl);
+      } else if (n.kind === 'element') {
+        count += replaceInTextNodes(n.children, needle, repl);
+      }
+    }
+    return count;
+  };
+
+  const handleFindReplace = () => {
+    if (!findTerm) return;
+    let total = 0;
+    mutateDoc((r) => {
+      total = replaceInTextNodes(r.children, findTerm, replaceTerm);
+    }, `Replaced "${findTerm}"`);
+    setFindMsg(total > 0 ? `Replaced ${total} occurrence(s).` : 'No matches found.');
+  };
+
   return (
     <div className="max-w-3xl mx-auto py-5 px-6 space-y-4">
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className="text-slate-500">
+          Rich-text <code className="font-mono">&lt;para&gt;</code> powered by ProseMirror XML (no HTML storage).
+        </span>
+        <button
+          type="button"
+          onClick={() => { setShowFind((v) => !v); setFindMsg(''); }}
+          className="flex items-center gap-1 px-2 py-1 border border-steel-300 dark:border-navy-700 rounded bg-white dark:bg-navy-900 hover:bg-steel-50"
+        >
+          <Search className="w-3 h-3" /> Find / Replace
+        </button>
+      </div>
+      {showFind && (
+        <div className="flex flex-wrap items-center gap-2 p-2 bg-white dark:bg-navy-900 border border-steel-300 dark:border-navy-700 rounded text-xs">
+          <input
+            value={findTerm}
+            onChange={(e) => setFindTerm(e.target.value)}
+            placeholder="Find in text…"
+            className="px-2 py-1 border border-steel-300 dark:border-navy-700 rounded bg-steel-50 dark:bg-navy-950 w-40"
+          />
+          <input
+            value={replaceTerm}
+            onChange={(e) => setReplaceTerm(e.target.value)}
+            placeholder="Replace with…"
+            className="px-2 py-1 border border-steel-300 dark:border-navy-700 rounded bg-steel-50 dark:bg-navy-950 w-40"
+          />
+          <button
+            type="button"
+            onClick={handleFindReplace}
+            className="px-2.5 py-1 bg-navy-800 text-white rounded text-[11px]"
+          >
+            Replace All
+          </button>
+          {findMsg && <span className="text-[11px] text-slate-600 dark:text-slate-300">{findMsg}</span>}
+        </div>
+      )}
+      {nestingError && (
+        <div className="flex items-center justify-between gap-2 px-3 py-2 text-[11px] bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 rounded">
+          <span>{nestingError}</span>
+          <button type="button" onClick={() => setNestingError('')} className="underline text-[10.5px]">Dismiss</button>
+        </div>
+      )}
       {isApproved && (
         <div className="flex items-center gap-2 px-3 py-2 text-[11px] bg-navy-50 dark:bg-navy-800/80 border border-navy-200 dark:border-navy-600 text-navy-900 dark:text-steel-100 rounded">
           <Lock className="w-3.5 h-3.5 shrink-0" />

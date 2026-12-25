@@ -20,6 +20,41 @@ jobs:
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Setup MSYS2 & install signed libxml2/xmllint
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-libxml2
+
+      - name: Stage bundled libxml2/xmllint, DLLs, licenses & provisional XSD
+        shell: msys2 {0}
+        run: |
+          mkdir -p src-tauri/resources/bin src-tauri/resources/licenses/libxml2 src-tauri/resources/schemas
+          cp /mingw64/bin/xmllint.exe src-tauri/resources/bin/
+          ldd /mingw64/bin/xmllint.exe | awk '/\/mingw64\/bin\// {print $3}' | sort -u | while read -r dll; do
+            cp "$dll" src-tauri/resources/bin/
+          done
+          cp -r /mingw64/share/licenses/libxml2/* src-tauri/resources/licenses/libxml2/ 2>/dev/null || true
+          cp schemas/itl-core-v0.1.xsd src-tauri/resources/schemas/itl-core-v0.1.xsd
+          /mingw64/bin/xmllint.exe --version > src-tauri/resources/bin/VERSION.txt 2>&1
+          (cd src-tauri/resources/bin && sha256sum *.exe *.dll > SHA256SUMS.txt)
+          ls -lh src-tauri/resources/bin
+          cat src-tauri/resources/bin/VERSION.txt
+
+      - name: Verify bundled xmllint runs offline & isolated (empty PATH)
+        shell: pwsh
+        run: |
+          $binDir = (Resolve-Path "src-tauri/resources/bin").Path
+          $exe = Join-Path $binDir "xmllint.exe"
+          $env:PATH = $binDir
+          $env:XML_CATALOG_FILES = ""
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw "Bundled xmllint failed isolated self-check" }
+          & $exe --noout --nonet --schema "src-tauri/resources/schemas/itl-core-v0.1.xsd" "qa/exports/itl-bk-000001-en-consolidated.xml" 2>&1 | Write-Host
+          if ($LASTEXITCODE -ne 0) { throw "Bundled xmllint failed XSD validation self-check (exit $LASTEXITCODE)" }
+          Write-Host "Bundled xmllint isolated XSD 1.0 check PASSED (exit 0)"
+
       - name: Install frontend dependencies
         run: npm ci
 
@@ -29,8 +64,17 @@ jobs:
       - name: Run frontend unit & acceptance tests
         run: npm test
 
-      - name: Run Rust native unit tests
+      - name: Run Rust native unit & bundled libxml2 integration tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Import optional Windows code-signing certificate (when secret configured)
+        shell: pwsh
+        if: env.WINDOWS_CERT_BASE64 != ''
+        env:
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          Write-Host "Code-signing certificate secret detected; configure tauri.conf.json bundle.windows.certificateThumbprint for signed release."
 
       - name: Build Tauri 2 Windows MSI & NSIS installer
         uses: tauri-apps/tauri-action@v0
@@ -38,6 +82,20 @@ jobs:
           args: --bundles msi,nsis
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+
+      - name: Generate SHA-256 checksums for built installers
+        shell: pwsh
+        run: |
+          $outDir = "dist-checksums"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $files = Get-ChildItem -Path "src-tauri/target/release/bundle/msi/*.msi","src-tauri/target/release/bundle/nsis/*.exe"
+          $lines = foreach ($f in $files) {
+            $h = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($f.Name)"
+          }
+          $lines | Set-Content -Path "$outDir/SHA256SUMS.txt" -Encoding ascii
+          $lines | Write-Host
 
       - name: Upload Windows Installer Artifacts
         uses: actions/upload-artifact@v4
@@ -47,3 +105,4 @@ jobs:
           path: |
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/nsis/*.exe
+            dist-checksums/SHA256SUMS.txt

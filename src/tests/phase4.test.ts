@@ -43,9 +43,9 @@ describe('Phase 4 — ProseMirror XML, Strict Native Persistence & Version Consi
     const tauri = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri/tauri.conf.json'), 'utf8')) as { version: string };
     const cargo = fs.readFileSync(path.join(root, 'src-tauri/Cargo.toml'), 'utf8');
 
-    expect(pkg.version).toBe('0.6.0');
-    expect(tauri.version).toBe('0.6.0');
-    expect(cargo).toContain('version = "0.6.0"');
-    expect(DEFAULT_BRANDING.version.startsWith('0.6.0')).toBe(true);
+    expect(pkg.version).toBe('0.7.0');
+    expect(tauri.version).toBe('0.7.0');
+    expect(cargo).toContain('version = "0.7.0"');
+    expect(DEFAULT_BRANDING.version.startsWith('0.7.0')).toBe(true);
   });
 });

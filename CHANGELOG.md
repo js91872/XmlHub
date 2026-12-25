@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0-rc.1 — 2026-12-25 (Phase 7 Release Stabilization & UAT Readiness)
+
+- **Fixed release-blocking export bug** (`src/core/publishing/publishingEngine.ts`): HTML, DOCX, and PDF exporters previously filtered out inline `<section>` elements inside `<chapter>` XML payloads; also fixed leading-whitespace regex that caused duplicate `<title>` elements in consolidated XML. Both the 38-page synthetic manual and multilingual XML now pass strict W3C XSD 1.0 (`lxml`/`libxml2`).
+- **Bundled `libxml2`/`xmllint` validation engine**:
+  - Updated `.github/workflows/windows-build.yml` to stage signed MSYS2 `mingw-w64-x86_64-libxml2` `xmllint.exe` + runtime DLLs + MIT license + `SHA256SUMS.txt` + `itl-core-v0.1.xsd` into `src-tauri/resources/` (bundled via `tauri.conf.json` `bundle.resources`), plus isolated empty-PATH self-check and optional secret-gated code-signing hook.
+  - Hardened `src-tauri/src/xsd_validator.rs`: strict Tauri `resource_dir` resolution (no PATH substitution), `xsd` / `dtd` / `relaxng` / `well-formed` modes, 15s timeout, `CREATE_NO_WINDOW`, RAII temp cleanup, disabled system catalogs, schema security checks, fixed strict `STRICT_XSD` test fixture (fixing the `v0.6.0` CI panic in run `51628542068`), and added bundled XSD/DTD/RNG/local-`xs:include` Rust integration tests.
+  - Removed unused `hex` and `sha2` dependencies from `src-tauri/Cargo.toml`.
+- **Wired native validation into UI & release gate**: Added `src/core/xml/nativeValidator.ts`, `get_validator_status_cmd` IPC, **Strict Validate** button with click-to-line diagnostics in `XmlSourceEditor.tsx`, and honest validator status badge + Approved Release blocking in `PublishingView.tsx`.
+- **Author Studio hardening**: Added text-node **Find / Replace** inside `VisualBlockEditor.tsx` and `canInsertChild` invalid-nesting rejection explanations in both `VisualBlockEditor.tsx` and `AuthorWorkspace.tsx`.
+- **Expanded SQLite Rust tests** (`src-tauri/src/db.rs`): File-backed reopen, migration idempotency, rollback atomicity, FK cascade, and workspace dir separation.
+- **Realistic 38-page synthetic Operator's Manual & 6-language i18n test suite** (`src/tests/phase7.test.ts`): Verified PDF (38p, 294.9 KB, 32 images), DOCX (33 media entries, 39p LibreOffice PDF), Consolidated XML (strict XSD 1.0 valid), Modular ZIP (31 entries), HTML5, and UTF-8 preservation across `en`/`de`/`fr`/`hi`/`pa`/`ar` (documenting `jsPDF` non-Latin font limitation honestly).
+- **Optional offline LanguageTool setup script**: `scripts/setup-languagetool-offline.ps1` (LGPL-2.1, localhost-only `127.0.0.1:8081`).
+- Updated `WINDOWS_PILOT_ACCEPTANCE_CHECKLIST.md` (`UAT-01`–`UAT-22`), `FEATURE_COMPLETION_MATRIX.md` (all 41 sections), `KNOWN_LIMITATIONS.md`, `BUILD_AND_RELEASE.md`, `RELEASE_QUALIFICATION_REPORT.md`, and `DEVELOPMENT_STATUS.md`.
+- Bumped version consistently to `0.7.0` / `v0.7.0-rc.1`.
+
 ## 0.6.0-rc.1 — 2026-12-24 (Phase 6 Enterprise Validation & Qualification)
 
 - Upgraded `src-tauri/src/xsd_validator.rs` to dual-tier native validation: Tier 1 `quick-xml` (always available, zero deps) + Tier 2 hardened `libxml2`/`xmllint --noout --nonet` adapter for full W3C XSD 1.0, DTD & Relax NG validation when bundled/installed (`full_standards_available` flag reported honestly).

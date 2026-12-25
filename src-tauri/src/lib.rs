@@ -4,7 +4,7 @@ pub mod xml_engine;
 pub mod xsd_validator;
 
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{Manager, State};
 
 pub struct AppState {
     pub db: Mutex<db::Database>,
@@ -56,11 +56,27 @@ fn validate_xml_secure(xml: String) -> Result<xml_engine::ValidationSummary, Str
 }
 
 #[tauri::command]
+fn get_validator_status_cmd(app: tauri::AppHandle) -> Result<xsd_validator::ValidatorStatus, String> {
+    let res_dir = app.path().resource_dir().ok();
+    Ok(xsd_validator::get_validator_status(res_dir.as_deref()))
+}
+
+#[tauri::command]
 fn validate_xml_native_cmd(
+    app: tauri::AppHandle,
     xml: String,
     xsd_content: Option<String>,
+    schema_mode: Option<String>,
+    local_imports: Option<Vec<xsd_validator::LocalSchemaFile>>,
 ) -> Result<xsd_validator::NativeValidationReport, String> {
-    Ok(xsd_validator::validate_xml_native(&xml, xsd_content.as_deref()))
+    let res_dir = app.path().resource_dir().ok();
+    Ok(xsd_validator::validate_xml_native_with_options(
+        &xml,
+        xsd_content.as_deref(),
+        schema_mode.as_deref(),
+        res_dir.as_deref(),
+        local_imports.as_deref(),
+    ))
 }
 
 #[tauri::command]
@@ -86,6 +102,7 @@ pub fn run() {
             db_get_info,
             validate_xml_secure,
             validate_xml_native_cmd,
+            get_validator_status_cmd,
             check_safe_path
         ])
         .run(tauri::generate_context!())

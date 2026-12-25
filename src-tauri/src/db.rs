@@ -194,4 +194,75 @@ mod tests {
         );
         assert!(dup.is_err());
     }
+
+    #[test]
+    fn test_file_persistence_migrations_fk_and_rollback() {
+        let tmp_dir = std::env::temp_dir().join(format!("itl-db-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp_dir).expect("create temp dir");
+        let db_file = tmp_dir.join("workspace.sqlite3");
+
+        {
+            let mut db = Database::open_at(db_file.clone()).expect("open file db");
+            let mig_count: i64 = db
+                .conn
+                .query_row("SELECT COUNT(*) FROM schema_migrations", [], |r| r.get(0))
+                .expect("count migrations");
+            assert!(mig_count >= 2);
+
+            let payload = r#"{"contentObjects":[{"id":"obj-1","code":"ITL-CH-000010","type":"chapter","title":"Hydraulics Maintenance","language":"en"}]}"#;
+            db.save_snapshot(payload).expect("save file snapshot");
+
+            // Insert revision linked by foreign key, then delete parent to verify CASCADE
+            db.conn
+                .execute(
+                    "INSERT INTO content_revisions(id, object_id, revision_number, status, xml_payload) VALUES ('rev-1','obj-1',1,'approved','<chapter/>')",
+                    [],
+                )
+                .expect("insert rev");
+            // Failed transaction must roll back cleanly
+            let rollback_res: Result<()> = (|| {
+                let tx = db.conn.transaction()?;
+                tx.execute(
+                    "INSERT INTO content_objects(id, code, type, title) VALUES ('obj-2','ITL-CH-000011','chapter','Temp')",
+                    [],
+                )?;
+                tx.execute(
+                    "INSERT INTO content_objects(id, code, type, title) VALUES ('obj-3','ITL-CH-000011','chapter','Dup')",
+                    [],
+                )?;
+                tx.commit()?;
+                Ok(())
+            })();
+            assert!(rollback_res.is_err());
+            let obj2_exists: i64 = db
+                .conn
+                .query_row("SELECT COUNT(*) FROM content_objects WHERE id = 'obj-2'", [], |r| r.get(0))
+                .expect("check rollback");
+            assert_eq!(obj2_exists, 0);
+
+            db.conn
+                .execute("DELETE FROM content_objects WHERE id = 'obj-1'", [])
+                .expect("delete parent");
+            let rev_after: i64 = db
+                .conn
+                .query_row("SELECT COUNT(*) FROM content_revisions WHERE id = 'rev-1'", [], |r| r.get(0))
+                .expect("check cascade");
+            assert_eq!(rev_after, 0);
+        }
+
+        // Reopen from disk and confirm snapshot persisted
+        let reopened = Database::open_at(db_file).expect("reopen file db");
+        let loaded = reopened.load_snapshot().expect("load").expect("present");
+        assert!(loaded.contains("Hydraulics Maintenance"));
+        assert_eq!(reopened.integrity_check().expect("integrity"), "ok");
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn test_workspace_dir_is_separate_from_program_files() {
+        let dir = dirs_fallback();
+        let lower = dir.to_string_lossy().to_ascii_lowercase();
+        assert!(!lower.contains("program files"));
+    }
 }
